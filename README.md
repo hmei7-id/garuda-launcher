@@ -64,7 +64,7 @@ garuda_release/
 │   │   └── assets/                   ← logo, ikon, banner, garuda_weather_fix.dll
 │   ├── weather-fix/                  ← sumber Rust garuda_weather_fix.dll (opsi "Dynamic Weather Fix")
 │   └── engine/
-│       └── garuda-engine-src-8d3d18a.zip   ← sumber lengkap garuda.exe (GPL-3.0)
+│       └── garuda-engine-src-0488c60.zip   ← sumber lengkap garuda.exe (GPL-3.0)
 └── release/                          ← SIAP PAKAI (untuk pemain)
     └── Garuda-Launcher/
         ├── Garuda-Launcher.exe       ← build rilis (data di %LOCALAPPDATA%\GarudaLauncher)
@@ -106,7 +106,7 @@ garuda_release/
 
 ## Cara pasang (pemain)
 
-1. Unduh **`Garuda-Launcher-0.0.1-win64.zip`** dari halaman Releases (isinya folder `release/Garuda-Launcher`) dan ekstrak ke SSD, misalnya `D:\Garuda-Launcher`.
+1. Unduh **`Garuda-Launcher-0.0.2-win64.zip`** dari halaman Releases (isinya folder `release/Garuda-Launcher`) dan ekstrak ke SSD, misalnya `D:\Garuda-Launcher`.
    Hindari `C:\Program Files` (folder itu tidak bisa ditulisi tanpa admin).
 2. Pastikan game Anda (folder yang berisi `game_scarlett_master.exe`) sudah ada di PC.
 3. Jalankan **`Garuda-Launcher.exe`**.
@@ -370,8 +370,8 @@ Catatan kode: C# 5 (csc v4), tanpa interpolasi `$""` dan `?.`. File berakhiran C
 
 ```powershell
 # Butuh Rust (rustup, toolchain dari rust-toolchain.toml) dan Windows SDK.
-Expand-Archive source\engine\garuda-engine-src-8d3d18a.zip -DestinationPath .
-cd garuda-engine-8d3d18a
+Expand-Archive source\engine\garuda-engine-src-0488c60.zip -DestinationPath .
+cd garuda-engine-0488c60
 $env:CARGO_TARGET_DIR = "$PWD\target"
 # Build generik (semua CPU AVX2):
 $env:RUSTFLAGS = "-C target-cpu=x86-64-v3"
@@ -412,10 +412,15 @@ Laporan bug: lampirkan hasil `Garuda-Launcher.exe --autotune` dan log dari tab *
 
 Riwayat lengkap ada di [CHANGELOG.md](CHANGELOG.md).
 
+### 0.0.2: gambar bersih saat kamera berpindah shot
+
+- Engine 2.4.6: upscaler dan Frame Generation (termasuk XeSS FG) mulai dari awal saat kamera cutscene berpindah shot
+  atau melompat jauh, sehingga shot sebelumnya tidak membayang. Tanpa biaya FPS; matikan dengan `LARP_CAMERA_CUT_RESET=0`.
+
 ### 0.0.1: rilis pertama di repo baru
 
 - Penomoran versi dimulai lagi dari 0.0.1; isinya mencakup semua fitur 2026.12.19 sampai 2026.12.19.10.
-- **Pengguna launcher 2026.12.19.x:** unduh `Garuda-Launcher-0.0.1-win64.zip` sekali secara manual dan ekstrak di atas
+- **Pengguna launcher 2026.12.19.x:** unduh `Garuda-Launcher-0.0.2-win64.zip` sekali secara manual dan ekstrak di atas
   folder lama (save, cache shader, dan setting tetap). Update berikutnya terpasang otomatis lagi.
 - Nama produk kini **Garuda | hmei7.id** (judul jendela, info `garuda.exe`, banner dan kredit Garuda Mod).
 - Engine 2.4.5 (basis VODKA v0.8.0): keluar ke desktop dari F10, hujan terlihat jelas, terjemahan tanpa restart,

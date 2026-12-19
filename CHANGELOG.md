@@ -2,6 +2,27 @@
 
 Semua perubahan penting Garuda Launcher dan engine garuda.exe dicatat di sini.
 
+## [0.0.2] - 2026-12-19
+
+### Gambar bersih saat kamera berpindah shot
+
+- **Engine GARUDA 2.4.6:** saat kamera cutscene berpindah shot atau melompat jauh, upscaler (DLSS / XeSS / FSR) dan
+  Frame Generation (termasuk XeSS FG) kini mulai dari awal. Sisa gambar shot sebelumnya tidak lagi membayang
+  (ghosting/smear) di frame pertama shot baru.
+  - Game biasanya mengirim sinyal reset sendiri, tetapi tidak di setiap potongan kamera. Engine kini juga mendeteksi
+    potongan dari lompatan kamera antar-frame.
+  - Saat bermain hanya lompatan yang mustahil bagi kamera yang dihitung (lebih dari 12 m dalam satu frame, atau berputar
+    lebih dari 60°), jadi gerakan cepat dan mengemudi kencang tidak terpengaruh. Di dalam cutscene perpindahan shot
+    dideteksi lebih teliti.
+  - Tidak ada biaya FPS (satu perbandingan kamera per frame). Bisa dimatikan dengan `LARP_CAMERA_CUT_RESET=0`.
+- Hanya perubahan exe: shader tidak dikompilasi ulang.
+
+### Diaudit, tidak diubah
+
+- Pemadatan tekstur saat menyetir cepat dan decoder audio XMA: perbaikan yang sama sudah ada di engine.
+- Upload buffer objek per bagian 4 KiB: di PC uji salinan per frame hanya ±0,8 MB (paling banyak 1,7 MB, ≤ 0,6 ms) dan
+  tidak ada hitch yang berasal dari salinan, jadi tidak ada yang bisa dihemat.
+
 ## [0.0.1] - 2026-12-19
 
 Rilis pertama di repositori baru. Penomoran versi dimulai lagi dari 0.0.1; isinya mencakup semua fitur rilis

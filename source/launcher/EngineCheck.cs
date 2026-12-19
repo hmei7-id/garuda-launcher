@@ -156,7 +156,10 @@ namespace GarudaLauncher
                 };
                 psi.EnvironmentVariables.Remove("__COMPAT_LAYER");
                 foreach (var kv in env) psi.EnvironmentVariables[kv.Key] = kv.Value;
-                say("starting the engine (minimised, muted)");
+                // GARUDA_ENGINE_CHECK_VISIBLE=1: the window stays as the engine opens it (live test runs to watch);
+                // the audio session is muted either way.
+                bool visible = Environment.GetEnvironmentVariable("GARUDA_ENGINE_CHECK_VISIBLE") == "1";
+                say(visible ? "starting the engine (window visible, muted)" : "starting the engine (minimised, muted)");
                 p = new Process { StartInfo = psi };
                 p.OutputDataReceived += delegate { };
                 p.ErrorDataReceived += delegate { };
@@ -170,7 +173,7 @@ namespace GarudaLauncher
                 while (!done && !p.HasExited && (DateTime.UtcNow - t0).TotalSeconds < TimeoutSec)
                 {
                     Thread.Sleep(500);
-                    Window.MinimiseAll(pid);
+                    if (!visible) Window.MinimiseAll(pid);
                     AudioMute.Set(pid, true);
                     Parse(ReadShared(r.LogPath), r);
                     done = r.Rain != "not seen" && r.Weather != "not seen" && r.Parachute != "not seen"
@@ -181,11 +184,11 @@ namespace GarudaLauncher
                 int hold;
                 if (int.TryParse(Environment.GetEnvironmentVariable("GARUDA_ENGINE_CHECK_HOLD") ?? "", out hold) && hold > 0)
                 {
-                    var until = DateTime.UtcNow.AddSeconds(Math.Min(hold, 120));
+                    var until = DateTime.UtcNow.AddSeconds(Math.Min(hold, visible ? 900 : 120));
                     while (!p.HasExited && DateTime.UtcNow < until)
                     {
                         Thread.Sleep(500);
-                        Window.MinimiseAll(pid);
+                        if (!visible) Window.MinimiseAll(pid);
                         AudioMute.Set(pid, true);
                     }
                 }
