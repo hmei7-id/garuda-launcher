@@ -1,0 +1,27 @@
+[package]
+name = "garuda-weather-fix"
+version = "1.0.0"
+edition = "2024"
+license = "GPL-3.0-or-later"
+description = "Dynamic weather & season fixes (sov87 / LarpCity PR #3715, via VODKA) as a mods\\ DLL for the AMER engine used by the Garuda launcher"
+
+[lib]
+name = "garuda_weather_fix"
+crate-type = ["cdylib"]
+
+[dependencies]
+windows-sys = { version = "0.61.2", features = [
+    "Win32_Foundation",
+    "Win32_System_Memory",
+    "Win32_System_Diagnostics_Debug",
+    "Win32_System_Threading",
+    "Win32_System_SystemServices",
+] }
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"
+
+[workspace]

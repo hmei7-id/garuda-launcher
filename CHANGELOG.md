@@ -1,0 +1,77 @@
+# Changelog
+
+Semua perubahan penting Garuda Launcher dan engine garuda.exe dicatat di sini.
+
+## [0.0.1] - 2026-12-19
+
+Rilis pertama di repositori baru. Penomoran versi dimulai lagi dari 0.0.1; isinya mencakup semua fitur rilis
+sebelumnya (2026.12.19 sampai 2026.12.19.10).
+
+> **Pengguna launcher 2026.12.19.x:** launcher lama tidak akan menawarkan versi ini lewat update otomatis karena nomor
+> versinya kini lebih kecil. Unduh `Garuda-Launcher-0.0.1-win64.zip` sekali secara manual dan ekstrak di atas folder
+> lama. Save, cache shader, dan setting tidak ikut terhapus. Mulai versi ini, update berikutnya terpasang otomatis
+> lagi.
+
+### Nama baru
+
+- Nama produk menjadi **Garuda | hmei7.id**: judul jendela game, info file
+  `garuda.exe`, banner dan kredit Garuda Mod.
+- Launcher tetap mengenali engine lama yang masih memakai nama sebelumnya.
+
+### Engine GARUDA 2.4.5 (basis VODKA v0.8.0)
+
+- **Port VODKA v0.8.0** dengan semua patch Garuda: subtitle Indonesia, XeSS Frame Generation, fence-cap Frame
+  Generation, batas cache shader NVIDIA, overlay F9 yang hanya menampilkan FPS FG.
+  - Tuning memori untuk kartu 8 GB, pipeline workers untuk startup yang sudah hangat, Reflex lebih pintar saat CPU
+    menjadi batas, overhead CPU lebih kecil, DirectStorage yang lebih tahan error, log DRED lebih lengkap.
+  - Hasil uji (RTX 3060 8 GB): FPS sama; frame terlama turun dari 210–827 ms ke 58–151 ms; p99 dari 107–160 ms ke
+    49–64 ms; masuk dunia 16 detik lebih cepat; VRAM maksimum ±100 MB lebih hemat.
+- **Keluar ke desktop** dari menu engine **F10 → Display → Game** (tekan dua kali), bahasa Indonesia/Inggris, tanpa
+  mod. Save yang sedang ditulis diselesaikan dulu. Terinspirasi oleh NativeQuit (0xAuro, GPL-3.0).
+- **Hujan terlihat jelas**: `LARP_RAIN_MIN` menetapkan intensitas minimum butiran hujan selama cuaca game sedang hujan
+  (gerimis bawaan 0,2 hampir tak terlihat). Cuaca kering tetap kering; misi dan cutscene tidak disentuh.
+- **Terjemahan tanpa restart**: kamus subtitle Indonesia (`lang/id-ID/*.json`) dibaca ulang otomatis 3–6 detik setelah
+  file-nya berubah (±20 ms). Bisa dimatikan dengan `LARP_LANG_RELOAD=0`.
+- **Perbaikan bug versi game 1.0.2.1** (aktif secara default, bisa dimatikan di setting engine):
+  - Perbaikan Hujan (`LARP_RAIN_FIX`): butiran hujan yang hilang saat bebas berkeliaran turun lagi.
+  - Perbaikan Cuaca Dinamis (`LARP_WEATHER_FIX`, 7 perbaikan komunitas dari sov87): cuaca dan musim tidak macet.
+  - Pengaman Crash Parasut (`LARP_PARACHUTE_GUARD`): memulihkan crash tahap terjun payung, tanpa biaya FPS.
+- Overlay F9/F10, judul jendela, dan pesan error Direct3D bermerek GARUDA; tema HUD default Merah Garuda.
+- Dua build: generik `x86-64-v3` (`bin\garuda.exe`, `cpu\garuda-generic.exe`) dan Alder Lake+ (`cpu\garuda-adl.exe`).
+- Mengganti exe tidak mengompilasi ulang shader; hanya indeks pipeline kecil (±3 MB) yang disusun ulang saat pertama
+  dibuka.
+
+### Launcher
+
+- **Tab Auto Setting**: deteksi CPU, RAM, GPU, layar, Windows, HAGS, power plan, dan disk cache; pemeriksaan
+  Anti-Stutter yang diperbaiki otomatis (cache shader NVIDIA **Unlimited** + bit shader heap, cache DirectX, mode
+  kompatibilitas, GPU pilihan, build CPU); rekomendasi setting per hardware dengan alasannya. CLI: `--autotune`,
+  `--autotune-apply`, `--autotune-fix`.
+- **Profil konsol** Series S, Series X, dan PS5 Pro (port dari VODKA v0.8.0). Ray Reconstruction tidak pernah
+  dinyalakan otomatis di kartu < 12 GB.
+- **Konten DLC milik Anda**: toggle Ultimate Edition dan Vice City Pack (`LARP_OWNED`).
+- **Kekuatan Hujan**: Asli game / **Jelas (default)** / Deras.
+- **Update otomatis dari GitHub**, bertanda tangan digital (RSA-3072): hanya rilis yang tanda tangannya cocok yang
+  dipasang; paket kecil (±1 MB) jika engine tidak berubah; rollback ke versi sebelumnya; folder terproteksi meminta
+  izin Administrator sekali. CLI: `--update-check`, `--update-apply`, `--update-rollback`.
+- **Cek Engine** (tab Backup & Alat, `--engine-check`): menjalankan engine sebentar (diminimize, dimute, tanpa save)
+  dan melaporkan hujan, cuaca, parasut, DLC, kamus subtitle, cache, dan error.
+- **Log engine permanen** di `%LOCALAPPDATA%\GarudaLauncher\engine-logs` (3 terakhir).
+- DLL weather-fix lama untuk engine AMER dinonaktifkan otomatis pada engine 2.x (memblokir perbaikan bawaan).
+- 21 setting `settings.ini` lama diganti ke nama barunya sehingga berfungsi lagi; 7 setting tak terpakai dihapus.
+- Ikon asli Windows (Segoe Fluent Icons) di seluruh UI; petunjuk tombol controller digambar sebagai tombol asli
+  (PlayStation/Xbox); tombol Cek Update di Beranda.
+- Build rilis (`-Define GARUDA_RELEASE`): data di `%LOCALAPPDATA%\GarudaLauncher`, engine hanya dicari di samping
+  launcher.
+
+### Mod dan bahasa
+
+- **Garuda Mod 0.12.0** (menu F4) + ViceHook 0.3.5, menu bawaan Bahasa Indonesia.
+- Paket subtitle dan teks Indonesia `id-ID.lpack` (cekcokGG v0.6.8, 650.331 entri).
+
+### Diketahui
+
+- Jalan pertama mengompilasi shader sekali (15–25 menit).
+- Profil PS5 Pro berat di kartu 8 GB (sekitar −33% FPS).
+- Pantulan kaca ray tracing tidak menampilkan badan dan baju Jason (sama seperti di VODKA).
+- Dukungan AMD Radeon masih eksperimental, sama seperti VODKA.
