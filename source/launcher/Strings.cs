@@ -100,7 +100,7 @@ namespace GarudaLauncher
             Add("lbl_quick_sub", "Bahasa Subtitle", "Subtitle Language");
             Add("h_quick_sub", "Subtitle, dialog, misi, HUD & menu game. Bahasa Indonesia = terjemahan 650 ribu baris (tanpa beban FPS); berlaku saat game dimulai.", "Subtitles, dialogue, missions, HUD & game menus. Indonesian = 650k-line translation (no FPS cost); applies when the game starts.");
             Add("h_quick_sub_na", "Bahasa Indonesia hanya tersedia di mesin Performa (paket terjemahan tidak ditemukan untuk mesin ini).", "Indonesian is only available on the Performance engine (no translation pack found for this engine).");
-            Add("sub_en", "English (Asli)", "English (Original)");
+            Add("sub_en", "English (Terjemahan Indonesia Nonaktif)", "English (Indonesian Translation Off)");
             Add("sub_id", "Bahasa Indonesia", "Indonesian (Bahasa Indonesia)");
             Add("sub_saved", "Bahasa subtitle disimpan - berlaku saat game dimulai berikutnya.", "Subtitle language saved - applies the next time the game starts.");
             Add("sub_unavailable", "Bahasa Indonesia butuh mesin Performa; game tetap berbahasa Inggris di mesin ini.", "Indonesian needs the Performance engine; the game stays in English on this engine.");
@@ -402,7 +402,7 @@ namespace GarudaLauncher
             Add("opt_ctrl_auto", "Otomatis (Joystick / Keyboard)", "Auto (Joystick / Keyboard)");
             Add("opt_ctrl_pad", "Paksa Mode Joystick", "Force Joystick Mode");
             Add("opt_ctrl_kb", "Paksa Keyboard & Mouse", "Force Keyboard & Mouse");
-            Add("opt_ctrl_ds", "Paksa PlayStation / DualSense", "Force PlayStation / DualSense");
+            Add("opt_ctrl_ds", "Paksa PlayStation", "Force PlayStation");
             Add("lbl_mnk_on", "Aktifkan Mouse & Keyboard", "Enable Mouse & Keyboard");
             Add("lbl_m_cap", "Tangkap Kursor Mouse", "Capture Mouse Cursor");
             Add("lbl_m_inv", "Balik Sumbu Y Mouse", "Invert Mouse Y-Axis");
@@ -413,7 +413,7 @@ namespace GarudaLauncher
             Add("pad_km_mode", "Keyboard & Mouse", "Keyboard & Mouse");
             Add("pad_connected_fmt", "{0} ({1})", "{0} ({1})");
             Add("input_mode_km", "Keyboard & Mouse", "Keyboard & Mouse");
-            Add("input_mode_ps", "PlayStation / PS3", "PlayStation / PS3");
+            Add("input_mode_ps", "PlayStation", "PlayStation");
             Add("input_mode_xbox", "Controller Xbox", "Xbox Controller");
             Add("input_mode_nintendo", "Controller Nintendo", "Nintendo Controller");
             Add("sidebar_input_hdr", "MODE KONTROL", "INPUT MODE");
@@ -499,6 +499,7 @@ namespace GarudaLauncher
             Add("rt_sdl_note", "Catatan: SDL3 tidak diperlukan — Garuda memakai kontrol native Win32 / XInput / HID PS3.", "Note: SDL3 is omitted — Garuda uses native Win32 / XInput / PS3 HID input.");
             Add("rt_busy_warn", "Sedang menjalankan proses lain — tunggu selesai sebelum menginstal runtime.", "Another operation is active — wait for it to finish first.");
             Add("rt_install_done", "Instalasi runtime selesai. Status diperiksa ulang.", "Runtime installation finished. Status rechecked.");
+            Add("rt_install_failed", "{0} runtime gagal dipasang. Buka Konsol untuk melihat detailnya.", "{0} runtime package(s) failed to install. See Console for details.");
             Add("rt_import_done", "Impor file ke {0} selesai.", "Imported runtime file(s) into {0}.");
 
             // Console Tab (M1-v2)

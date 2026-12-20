@@ -23,6 +23,20 @@ if (-not (Test-Path $Key)) { throw "signing key not found: $Key" }
 Copy-Item (Join-Path $repo 'README.md') $pkg -Force
 Copy-Item (Join-Path $repo 'CHANGELOG.md') $pkg -Force
 
+# Prepare the bundled mod for a new GitHub install. The updater preserves existing mod settings.
+$garudaMod = Join-Path $pkg 'garuda_engine\bin\mods\GarudaMod.asi'
+if (Test-Path -LiteralPath $garudaMod -PathType Leaf) {
+    Move-Item -LiteralPath $garudaMod -Destination "$garudaMod.disabled" -Force
+}
+if (Test-Path -LiteralPath "$garudaMod.disabled" -PathType Leaf) {
+    $modSettings = Join-Path $pkg 'garuda_engine\bin\mods\GarudaMod\settings.ini'
+    $defaults = @(
+        '# Garuda Mod release defaults. Change the language from Settings > Language.',
+        'language=en-US'
+    )
+    [IO.File]::WriteAllLines($modSettings, $defaults, [Text.UTF8Encoding]::new($false))
+}
+
 New-Item -ItemType Directory -Force $dist | Out-Null
 Get-ChildItem $dist -File | Where-Object { $_.Name -ne 'release-notes.md' } | Remove-Item -Force
 

@@ -792,7 +792,19 @@ namespace GarudaLauncher
                     DetectedStyle = "xbox"
                 };
             }
-            if (m == "ps3" || m == "playstation" || m == "ps" || m == "dualsense" || m == "ds3" || m == "ds4")
+            if (m == "ps4" || m == "ds4")
+            {
+                return new GamepadSnapshot
+                {
+                    Connected = true,
+                    Backend = "Simulated",
+                    DeviceName = "Sony DualShock 4",
+                    VendorId = 0x054C,
+                    ProductId = 0x09CC,
+                    DetectedStyle = "playstation"
+                };
+            }
+            if (m == "ps3" || m == "playstation" || m == "ps" || m == "dualsense" || m == "ds3")
             {
                 return new GamepadSnapshot
                 {
@@ -1084,6 +1096,7 @@ namespace GarudaLauncher
         private static volatile bool _pnpPlayStationHint = false;
         private static volatile bool _hidRescanNeeded = true;
         private static volatile bool _shutdown = false;
+        private static bool _preferDualShock4;
         private static IntPtr _stopEvent = IntPtr.Zero;
         private static IntPtr _wakeEvent = IntPtr.Zero;
         private static Thread _scanThread = null;
@@ -1196,6 +1209,7 @@ namespace GarudaLauncher
             if (XInputBridge.PollAny(out xIdx, out xst, out isEx))
             {
                 var gp = xst.Gamepad;
+                GamepadSnapshot dualShock4 = PollActiveHid(layout, true);
                 string name = "XInput Controller #" + (xIdx + 1);
                 var snap = new GamepadSnapshot
                 {
@@ -1203,7 +1217,7 @@ namespace GarudaLauncher
                     Backend = isEx ? "XInput (Ex)" : "XInput",
                     Slot = xIdx,
                     DeviceName = name,
-                    DetectedStyle = ClassifyDeviceStyle(0, 0, name, _pnpPlayStationHint),
+                    DetectedStyle = ClassifyDeviceStyle(0, 0, name, _pnpPlayStationHint && dualShock4 == null),
                     Buttons = gp.Buttons,
                     LeftTrigger = gp.LeftTrigger / 255.0,
                     RightTrigger = gp.RightTrigger / 255.0,
@@ -1213,13 +1227,17 @@ namespace GarudaLauncher
                     RightY = NormalizeShortAxis(gp.ThumbRY)
                 };
                 snap.RawButtonsMask = EncodeXInputAsRawMask(gp);
-                return snap;
+                return SelectActivePad(snap, dualShock4);
             }
 
             // 2. Direct HID (Sony DS3 / DS4 / DualSense + Generic HID gamepads)
             GamepadSnapshot hidSnap = PollActiveHid(layout);
             if (hidSnap != null && hidSnap.Connected)
+            {
+                _preferDualShock4 = ClassifySony(hidSnap.VendorId, hidSnap.ProductId) == SonyKind.DualShock4;
                 return hidSnap;
+            }
+            _preferDualShock4 = false;
 
             // 3. Fallback: WinMM DirectInput/HID legacy joysticks (slots 0..15)
             try
@@ -1328,6 +1346,23 @@ namespace GarudaLauncher
             catch { }
 
             return new GamepadSnapshot { Connected = false };
+        }
+
+        private static GamepadSnapshot SelectActivePad(GamepadSnapshot xinput, GamepadSnapshot dualShock4)
+        {
+            if (dualShock4 == null || HasPadInput(xinput))
+                _preferDualShock4 = false;
+            else if (HasPadInput(dualShock4))
+                _preferDualShock4 = true;
+
+            return _preferDualShock4 ? dualShock4 : xinput;
+        }
+
+        private static bool HasPadInput(GamepadSnapshot pad)
+        {
+            return pad.Buttons != 0 || pad.LeftTrigger > 0.20 || pad.RightTrigger > 0.20 ||
+                Math.Abs(pad.LeftX) > 0.35 || Math.Abs(pad.LeftY) > 0.35 ||
+                Math.Abs(pad.RightX) > 0.35 || Math.Abs(pad.RightY) > 0.35;
         }
 
         // ==================== HID Background Scanner & Readers ====================
@@ -1552,10 +1587,11 @@ namespace GarudaLauncher
                     if (nul >= 0) decoded = decoded.Substring(0, nul);
                     productName = decoded.Trim();
                 }
-                if (string.IsNullOrEmpty(productName))
+                if (sony == SonyKind.DualShock4)
+                    productName = "Sony DualShock 4";
+                else if (string.IsNullOrEmpty(productName))
                 {
                     if (sony == SonyKind.DualShock3) productName = "Sony DualShock 3";
-                    else if (sony == SonyKind.DualShock4) productName = "Sony DualShock 4";
                     else if (sony == SonyKind.DualSense) productName = "Sony DualSense";
                     else productName = string.Format(CultureInfo.InvariantCulture, "HID Gamepad ({0:X4}:{1:X4})", vid, pid);
                 }
@@ -1902,6 +1938,8 @@ namespace GarudaLauncher
 
             lock (entry.DataLock)
             {
+                if (entry.Sony == SonyKind.DualShock4 && rid == 0x11)
+                    entry.Bluetooth = true;
                 entry.SonyEmpty = false;
                 entry.SonyButtons = btnsDs;
                 entry.SonyRawMask = EncodeLogicalAsRawMask(btnsDs, dsLt, dsRt);
@@ -2034,7 +2072,7 @@ namespace GarudaLauncher
             }
         }
 
-        private static GamepadSnapshot PollActiveHid(GamepadLayoutConfig layout)
+        private static GamepadSnapshot PollActiveHid(GamepadLayoutConfig layout, bool dualShock4Only = false)
         {
             List<HidReaderEntry> readers;
             lock (_hidLock)
@@ -2046,7 +2084,7 @@ namespace GarudaLauncher
             for (int i = 0; i < readers.Count; i++)
             {
                 HidReaderEntry e = readers[i];
-                if (e.Closed || !e.HasReport) continue;
+                if (e.Closed || !e.HasReport || (dualShock4Only && e.Sony != SonyKind.DualShock4)) continue;
 
                 if (e.Sony != SonyKind.None)
                 {

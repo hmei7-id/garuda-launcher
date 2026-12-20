@@ -2,6 +2,22 @@
 
 Semua perubahan penting Garuda Launcher dan engine garuda.exe dicatat di sini.
 
+## [0.0.4] - 2026-12-20
+
+- New GitHub installations open in English with Indonesian game translation off by default. Existing language and subtitle choices are preserved.
+- The launcher automatically identifies DualShock 4 over USB and Bluetooth. When an Xbox controller is also connected, use either controller to take over launcher navigation.
+- README in English and Bahasa Indonesia.
+- Update availability appears on Home. After an automatic update, the launcher shows the changelog once on restart.
+- Runtime downloads are verified before replacing files. The launcher reports failed packages in the status bar.
+- Garuda Mod ships disabled on fresh installs. Enable it in Mods to open the English F4 menu. ViceHook stays available.
+
+- Instalasi baru dari GitHub dibuka dalam bahasa Inggris dengan terjemahan game Indonesia nonaktif secara bawaan. Pilihan bahasa dan subtitle yang sudah disimpan tetap berlaku.
+- Launcher otomatis mengenali DualShock 4 melalui USB dan Bluetooth. Jika controller Xbox juga terhubung, gunakan salah satu controller untuk mengambil alih navigasi launcher.
+- README tersedia dalam bahasa Inggris dan Bahasa Indonesia.
+- Notifikasi update muncul di Beranda. Setelah update otomatis, launcher menampilkan changelog sekali saat dibuka kembali.
+- Semua file runtime diverifikasi sebelum mengganti instalasi. Kegagalan pemasangan muncul di status launcher.
+- Garuda Mod nonaktif pada instalasi baru. Aktifkan di tab Mod untuk membuka menu F4 berbahasa Inggris. ViceHook tetap aktif.
+
 ## [0.0.3] - 2026-12-20
 
 - **Auto Setting** menampilkan status ukuran chunk geometri untuk Garuda pada RTX 3060 8 GB. Override 4 MiB memunculkan peringatan dan petunjuk untuk kembali ke pemilihan otomatis.

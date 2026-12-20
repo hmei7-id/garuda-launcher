@@ -928,6 +928,7 @@ namespace GarudaLauncher
             {
                 GarudaSplash.Close();
                 try { Activate(); } catch { }
+                if (string.IsNullOrEmpty(_shotDir)) ShowInstalledUpdateNotes();
             };
             PreviewKeyDown += OnGlobalKeyDown;
             PreviewMouseDown += OnGlobalMouseDown;
@@ -4540,6 +4541,7 @@ namespace GarudaLauncher
 
             var bg = new Thread(delegate()
             {
+                int failed = 0;
                 for (int i = 0; i < packages.Count; i++)
                 {
                     var pkg = packages[i];
@@ -4548,10 +4550,11 @@ namespace GarudaLauncher
                         _runtimeBusyId = pkg.Id;
                         if (_activeTab == "runtimes") SwitchTab("runtimes");
                     }));
-                    RuntimeManager.InstallPackage(pkg, _cfg, delegate(string msg)
+                    bool installed = RuntimeManager.InstallPackage(pkg, _cfg, delegate(string msg)
                     {
                         AppendConsoleLog("sys", msg);
                     });
+                    if (!installed) failed++;
                 }
                 Dispatcher.BeginInvoke(new Action(delegate
                 {
@@ -4559,7 +4562,8 @@ namespace GarudaLauncher
                     _runtimeBusyId = "";
                     RefreshRuntimesReadOnly(_activeTab == "runtimes");
                     UpdateBottomActionBar();
-                    SetStatus(T("rt_install_done"), Theme.AccentGreen);
+                    SetStatus(failed == 0 ? T("rt_install_done") : TF("rt_install_failed", failed),
+                        failed == 0 ? Theme.AccentGreen : Theme.AccentAmber);
                 }));
             });
             bg.IsBackground = true;

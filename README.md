@@ -4,9 +4,99 @@
 
 <h1 align="center">Garuda Launcher</h1>
 
+[English](#english) · [Bahasa Indonesia](#bahasa-indonesia)
+
+## English
+
+Garuda Launcher is a Windows launcher and a home for **garuda.exe**, a GPL-3.0 engine based on [VODKA](https://github.com/skuza-oss/vodka) and [larp](https://github.com/larpcity/larp). It runs your own copy of the Xbox Series game build 1.0.2.1 on Windows. The repository and release packages contain launcher and engine files. Bring your own legally obtained game files.
+
+### Install and play
+
+1. Download **Garuda-Launcher-0.0.4-win64.zip** from [GitHub Releases](https://github.com/hmei7-id/garuda-launcher/releases/latest). Extract it to a writable folder on an SSD, such as **D:\Garuda-Launcher**.
+2. Start **Garuda-Launcher.exe**. If the game is not found automatically, open **Settings → Game & Paths** and select the folder containing **game_scarlett_master.exe**.
+3. On the first run, **Auto Setting** checks your hardware and applies the recommended profile. On later runs, apply a new profile manually from the same tab.
+4. Open **Runtimes** to install the vendor components your chosen upscaler or Frame Generation mode needs.
+5. Choose **Prepare Shaders** to build the shader cache before playing, or let the engine prepare it on the first launch. The first pass can take 15–25 minutes. Keep **garuda_engine\cache** for subsequent launches.
+6. Choose **Play Now**, or press **Triangle** on PlayStation or **Y** on Xbox.
+
+| Component | Minimum | Recommended |
+|---|---|---|
+| OS | Windows 10 22H2 x64 | Windows 11 23H2 or later |
+| CPU | x86-64-v3 with AVX2, FMA and BMI2 | 12th-gen Intel or newer, or Ryzen 5000 or newer |
+| RAM | 16 GB | 32 GB for full pipeline preparation |
+| GPU | DirectX 12 Ultimate with Shader Model 6.6, mesh shaders and ray tracing | RTX 30/40/50 class with 8 GB or more |
+| VRAM | 6 GB | 8 GB for Series S, 12 GB or more for Series X |
+| Storage | 30 GB free for shader cache | NVMe SSD with at least 50 GB free |
+
+### Language and controllers
+
+- The GitHub release opens in **English** on a new profile. Use the launcher's language selector to switch to **Bahasa Indonesia**. The launcher remembers your selection.
+- **Indonesian game translation is off by default.** In **Home → Subtitle Language**, select **Indonesian (Bahasa Indonesia)** to translate subtitles, dialogue, missions, HUD and game menus. This uses the included **id-ID.lpack** from [cekcokGG](https://github.com/jati251/cekcokGG) and takes effect on the next game launch. The launcher language and game translation are independent.
+- **DualShock 4 (PS4)** is detected automatically over USB or Bluetooth, including when connected while the launcher is open. For Bluetooth, hold **Share + PS** until the light bar flashes and pair **Wireless Controller** in Windows. In **Auto** control mode, the launcher shows PlayStation button symbols when the DualShock 4 is active. If an Xbox controller is also connected, use either controller to take over launcher navigation. Use **L1/R1** to change tabs and **Cross** to select.
+
+### Graphics, mods and saves
+
+| Feature | How to use it |
+|---|---|
+| Auto Setting | Reviews CPU, GPU, RAM, display, Windows settings and storage. Also checks shader cache limits, compatibility settings, GPU selection, HAGS and geometry chunk overrides. |
+| Console profiles | Start with Series S on 6–8 GB cards. Series X targets 12 GB or more. PS5 Pro targets high-end cards with 16 GB or more. |
+| Upscaling and Frame Generation | Install DLSS, FSR or XeSS components from **Runtimes**. For an RTX 30-series card with 8 GB, start with Series S, 720p to 1080p DLSS Quality and a 30 FPS cap. XeSS FG 2x can raise the displayed frame rate. DLSS Frame Generation requires HAGS. |
+| Owned DLC | Use **Settings → Advanced → Add-ons You Own** for content you own. |
+| Garuda Mod | Disabled on fresh installs. Enable **GarudaMod.asi** in **Mods**, then press **F4** in offline story mode. The menu defaults to English and has its own language selector. ViceHook remains enabled. |
+| Saves and diagnostics | Use **Save Games** for backup, restore, import and export. For bug reports, include console logs and the output of **Garuda-Launcher.exe --autotune**. |
+
+The previous RTX 3060 8 GB benchmark averaged **27.2–29.4 base FPS** in the first Series S test with the settings above, **20.9–23.2** with Ray Reconstruction and **16.9–19.2** with PS5 Pro. The route used an i7-12700F, 32 GB of RAM and a 1080p display. See the [Indonesian benchmark tables](#hasil-uji-performa-rtx-3060-8-gb) for individual runs and frame times.
+
+### Updates and data
+
+The launcher checks [GitHub Releases](https://github.com/hmei7-id/garuda-launcher/releases/latest) when it opens. An available update appears on **Home**. After an automatic update, the launcher shows the changelog once on restart. The updater verifies the release signature and package hashes. When engine files match the release manifest, it downloads the smaller **-launcher.zip**. Download **-win64.zip** for a fresh install. Open **Tools & Saves → Launcher Update** to check manually, manage update preferences or roll back.
+
+| Data | Location |
+|---|---|
+| GitHub launcher settings, runtimes and logs | **%LOCALAPPDATA%\GarudaLauncher** |
+| Game saves | **%LOCALAPPDATA%\GarudaLauncher\data** |
+| Save backups | **%LOCALAPPDATA%\GarudaLauncher\save-backups** |
+| Shader cache | **Garuda-Launcher\garuda_engine\cache** |
+| Garuda Mod settings | **garuda_engine\bin\mods\GarudaMod\settings.ini** |
+
+The GitHub build uses **%LOCALAPPDATA%\GarudaLauncher**. The developer build uses **%LOCALAPPDATA%\garuda**. Updates retain your saved language, subtitle preference, controls, saves, shader cache and mod configuration.
+
+### Build from source
+
+The repository contains the [C# launcher](source/launcher/), [Rust engine source archive](source/engine/), [optional weather-fix source](source/weather-fix/) and [release packaging script](tools/make-release.ps1). The playable package is available through GitHub Releases.
+
+Run these commands from the repository root on Windows. The launcher uses the 64-bit .NET Framework 4.x C# compiler.
+
+```powershell
+New-Item -ItemType Directory -Force .\release\Garuda-Launcher | Out-Null
+.\source\launcher\build-launcher.ps1 -Define GARUDA_RELEASE -Out "$PWD\release\Garuda-Launcher\Garuda-Launcher.exe"
+```
+
+Use the Rust and Windows SDK instructions under [Build dari source](#build-dari-source) to rebuild the engine. To verify a launcher build, run it with **--check** and **--print-command**.
+
+### Troubleshooting
+
+| Symptom | What to check |
+|---|---|
+| DualShock 4 does not appear | Check that Windows shows the controller, then reconnect the USB data cable or pair it again. If a remapper hides the controller, allow Windows to expose the native controller to the launcher. |
+| Stutters entering new areas | Check **Auto Setting**, the NVIDIA shader cache size and pipeline preparation mode. Keep the existing shader cache. |
+| DLSS Frame Generation is missing | Enable HAGS in Windows graphics settings and restart Windows. XeSS FG is also available for suitable RTX 20/30 cards. |
+| VRAM is full or FPS drops | Select Series S, turn off Ray Reconstruction or reduce texture detail. |
+| The F4 menu does not open | Check **garuda_engine\bin\mods\ViceHook.log** and confirm only one copy of each mod loader file is installed. |
+
+### Changelog, credits and license
+
+**0.0.4** adds English defaults for new GitHub installations, an explicit Indonesian translation setting, and improved DualShock 4 detection. See [CHANGELOG.md](CHANGELOG.md) for the release history.
+
+Garuda Launcher and the engine are distributed under [GNU GPL v3.0](LICENSE). Credits include the larp, VODKA, AMER, Whiskey, cekcokGG, ACDevkit and ViceHook contributors. Third-party components carry their own licenses in **garuda_engine\licenses** and **garuda_engine\CREDITS.md**.
+
+---
+
+## Bahasa Indonesia
+
 <p align="center">
-  Launcher berbahasa Indonesia + engine <b>garuda.exe</b> untuk menjalankan build Xbox Series (1.0.2.1) di PC Windows.<br>
-  Auto Setting, Anti-Stutter, DLSS / FSR / XeSS + Frame Generation, subtitle Indonesia dan menu mod Garuda Mod (F4).
+  Garuda Launcher dan engine <b>garuda.exe</b> untuk menjalankan build Xbox Series (1.0.2.1) di PC Windows.<br>
+  Auto Setting, Anti-Stutter, DLSS / FSR / XeSS + Frame Generation, subtitle Indonesia dan Garuda Mod opsional (F4).
 </p>
 
 ---
@@ -41,17 +131,19 @@
 **Garuda Launcher** adalah launcher WPF (C#) yang menyiapkan dan menjalankan **garuda.exe**, engine turunan
 [VODKA](https://github.com/skuza-oss/vodka) / [larp](https://github.com/larpcity/larp) (GPL-3.0) (versi rilis: basis VODKA v0.8.0 + patch Garuda) dengan tambahan Garuda:
 
-- Antarmuka **Bahasa Indonesia** (bisa diganti ke English dengan F1/F3 atau menu Bahasa).
+- Antarmuka rilis GitHub memakai **English** untuk profil baru. Pilih **Bahasa Indonesia** dari menu bahasa launcher.
 - **Auto Setting**: membaca hardware PC, memperbaiki penyebab stutter secara otomatis, dan memilih setting terbaik.
-- **Subtitle dan teks game Bahasa Indonesia** (paket `id-ID.lpack` dari cekcokGG) yang dimuat langsung oleh engine.
-- **Garuda Mod** (menu mod mode cerita, tombol **F4**) sudah terpasang, menu-nya berbahasa Indonesia.
+- **Subtitle dan teks game Bahasa Indonesia** tersedia melalui paket `id-ID.lpack` dari cekcokGG. Terjemahan nonaktif secara bawaan.
+- **Garuda Mod** untuk mode cerita disertakan dan nonaktif pada instalasi baru. Aktifkan di tab **Mod** untuk membuka menu **F4** berbahasa Inggris.
 - Profil konsol **Xbox Series S / Series X / PS5 Pro** (PS5 Pro diport dari VODKA v0.8.0).
 - **DLSS / DLAA / FSR / XeSS**, Frame Generation (DLSS-G, FSR FG, XeSS FG), Reflex, batas FPS, mode layar.
 - Halaman **Runtimes** untuk mengunduh runtime resmi NVIDIA / AMD / Intel (tidak dibundel).
 - Tab **Save Game** (backup otomatis, hanya backup terbaru yang disimpan), **Diagnostik**, **Konsol & Log**.
-- Dukungan **controller Xbox / PlayStation** penuh di launcher (LB/RB pindah tab, A pilih, Y main).
+- Deteksi otomatis **controller Xbox dan PlayStation**, termasuk DualShock 4 (PS4) melalui USB dan Bluetooth.
 
 ## Isi repositori: `source` dan `release`
+
+Folder `source/` tersedia di repositori. Paket siap pakai diunduh dari GitHub Releases. Struktur di bawah juga memperlihatkan folder `release/` yang dipakai saat menyiapkan paket.
 
 ```
 garuda_release/
@@ -78,7 +170,7 @@ garuda_release/
             │   ├── lang/id-ID.lpack           ← subtitle & teks Indonesia
             │   └── mods/
             │       ├── ViceHook.dll           ← pemuat script/native untuk mod
-            │       ├── GarudaMod.asi          ← menu mod (F4)
+            │       ├── GarudaMod.asi.disabled ← aktifkan di tab Mod untuk memakai menu F4
             │       └── GarudaMod/             ← data menu (bahasa, tema, daftar kendaraan, ...)
             ├── cpu/
             │   ├── garuda-generic.exe         ← build generik (cadangan)
@@ -106,7 +198,7 @@ garuda_release/
 
 ## Cara pasang (pemain)
 
-1. Unduh **`Garuda-Launcher-0.0.3-win64.zip`** dari halaman Releases dan ekstrak ke SSD, misalnya `D:\Garuda-Launcher`.
+1. Unduh **`Garuda-Launcher-0.0.4-win64.zip`** dari [GitHub Releases](https://github.com/hmei7-id/garuda-launcher/releases/latest) dan ekstrak ke SSD, misalnya `D:\Garuda-Launcher`.
    Hindari `C:\Program Files` (folder itu tidak bisa ditulisi tanpa admin).
 2. Pastikan game Anda (folder yang berisi `game_scarlett_master.exe`) sudah ada di PC.
 3. Jalankan **`Garuda-Launcher.exe`**.
@@ -115,7 +207,7 @@ garuda_release/
 4. Pada jalan pertama, **Auto Setting** langsung memeriksa PC dan memilih setting terbaik (lihat di bawah).
 5. Buka halaman **Runtimes** dan pasang runtime yang dibutuhkan (DLSS / FSR / XeSS). Semua diunduh dari sumber resmi
    dan diverifikasi SHA-256.
-6. Tekan **MAIN SEKARANG** (atau tombol **Y** di controller).
+6. Tekan **MAIN SEKARANG**, tombol **Segitiga** pada PlayStation, atau **Y** pada Xbox.
 
 ## Jalan pertama: kompilasi shader
 
@@ -213,10 +305,18 @@ Toggle ini memberi tahu engine (`LARP_OWNED`) konten mana yang **Anda miliki**, 
 ## Bahasa Indonesia dan Garuda Mod (F4)
 
 **Subtitle dan teks game**: `garuda_engine\bin\lang\id-ID.lpack` (650.331 entri, dari
-[cekcokGG v0.6.8](https://github.com/jati251/cekcokGG/releases/tag/v0.6.8) karya jati251, GPL-3.0) dimuat otomatis oleh
-engine saat bahasa launcher Indonesia.
+[cekcokGG v0.6.8](https://github.com/jati251/cekcokGG/releases/tag/v0.6.8) karya jati251, GPL-3.0) nonaktif secara bawaan.
+Untuk mengaktifkannya, pilih **Bahasa Indonesia** di **Beranda → Bahasa Subtitle**. Pilihan berlaku saat game dimulai berikutnya.
+Bahasa antarmuka launcher bisa dipilih secara terpisah.
 
-**Garuda Mod 0.12.0** sudah terpasang di `garuda_engine\bin\mods` dan menu-nya diset ke Bahasa Indonesia.
+**Controller PS4** terdeteksi otomatis lewat USB atau Bluetooth, termasuk saat disambungkan ketika launcher terbuka.
+Untuk Bluetooth, tahan **Share + PS** sampai lampu berkedip, lalu pasangkan **Wireless Controller** dari pengaturan Windows.
+Dalam mode kontrol **Otomatis**, ikon tombol mengikuti DualShock 4 saat aktif. Jika controller Xbox juga terhubung,
+gunakan salah satu controller untuk mengambil alih navigasi launcher. Gunakan **L1/R1** untuk pindah tab dan **Silang** untuk memilih.
+
+**Garuda Mod 0.12.0** disertakan di `garuda_engine\bin\mods` dan nonaktif pada instalasi baru. Aktifkan
+**GarudaMod.asi** di tab **Mod** dan tekan **F4** dalam mode cerita offline. Bahasa menu bawaan adalah Inggris dan dapat
+diubah dari pengaturan Garuda Mod. ViceHook tetap aktif.
 
 | Fungsi | Tombol |
 |---|---|
@@ -294,10 +394,11 @@ setting hanya dari rute dan save yang sama.
   4. File dipasang di atas folder launcher. Launcher lama disimpan sementara sebagai `Garuda-Launcher.old.exe` dan
      dihapus saat launcher dibuka lagi.
   5. Launcher membuka diri lagi.
-- Yang tidak pernah ditimpa: save, `garuda_engine\cache`, setting Garuda Mod (`mods\GarudaMod\*.ini`),
-  `bindings.ini`.
+- Update mempertahankan preferensi bahasa dan subtitle, save, `garuda_engine\cache`, setting Garuda Mod
+  (`mods\GarudaMod\*.ini`), dan `bindings.ini`.
 - Build CPU yang dipakai (generik / Alder Lake) dipertahankan.
 - Cek manual: tombol **Cek Update** di Beranda atau di **Backup & Alat → Update Launcher**.
+- Beranda menampilkan versi baru saat tersedia. Setelah update otomatis, launcher menampilkan changelog sekali saat dibuka kembali.
 - Bisa dimatikan di **Backup & Alat → Update Launcher** ("Cek update saat launcher dibuka" / "Pasang update otomatis").
 - CLI: `Garuda-Launcher.exe --update-check` (cek saja), `--update-apply` (unduh + pasang), `--update-rollback` (kembali ke versi sebelumnya).
 - **Rollback:** sebelum memasang update, file yang akan diganti disalin ke
@@ -322,8 +423,8 @@ Kunci privat penanda tangan ada di `%USERPROFILE%\.garuda-release\signing-key.xm
 pernah masuk repo. Jika kunci itu hilang, launcher yang sudah terpasang tidak bisa menerima update otomatis lagi;
 pengguna harus mengunduh rilis baru secara manual.
 
-**Untuk pemilik repo**: rilis baru cukup diberi tag `v<versi>` yang lebih besar dari `Updater.Version` di
-`source/launcher/Updater.cs`, dengan lampiran `Garuda-Launcher-<versi>-win64.zip` dan `SHA256SUMS.txt`.
+**Untuk pemilik repo**, setel `Updater.Version` di `source/launcher/Updater.cs` agar cocok dengan tag `v<versi>`.
+Lampirkan kedua ZIP, `MANIFEST.txt`, `SHA256SUMS.txt`, dan `SHA256SUMS.txt.sig` dari skrip pengemasan.
 
 ## Di mana data disimpan
 
@@ -348,6 +449,7 @@ Tidak perlu Visual Studio. Kompiler `csc.exe` bawaan .NET Framework 4.x sudah cu
 ```powershell
 cd source\launcher
 # Build rilis (data di %LOCALAPPDATA%\GarudaLauncher, hanya mencari engine di samping exe):
+New-Item -ItemType Directory -Force ..\..\release\Garuda-Launcher | Out-Null
 powershell -ExecutionPolicy Bypass -File .\build-launcher.ps1 -Out ..\..\release\Garuda-Launcher\Garuda-Launcher.exe -Define GARUDA_RELEASE
 # Build developer (default GARUDA_LOCAL):
 powershell -ExecutionPolicy Bypass -File .\build-launcher.ps1 -Out .\Garuda-Launcher.exe
@@ -404,7 +506,7 @@ cargo build --release
 | Engine langsung tertutup di CPU non-Intel 12th gen | Auto Setting menukar ke build generik; atau salin `cpu\garuda-generic.exe` ke `bin\garuda.exe`. |
 | DLSS Frame Generation tidak muncul | Aktifkan HAGS (Pengaturan Windows → Tampilan → Grafis), restart PC. Di RTX 20/30 pakai XeSS FG. |
 | FPS turun drastis / VRAM penuh | Kembali ke Series S, matikan Ray Reconstruction, atau turunkan Detail Tekstur. |
-| Menu F4 tidak muncul | Cek `garuda_engine\bin\mods\ViceHook.log`; pastikan hanya satu salinan `ViceHook.dll` dan `GarudaMod.asi`. |
+| Menu F4 tidak muncul | Aktifkan **GarudaMod.asi** di tab **Mod** dan periksa `garuda_engine\bin\mods\ViceHook.log`. |
 | Overlay FPS/OSD crash dengan FG | Tutup overlay pihak ketiga (RTSS/Afterburner OSD). |
 
 Laporan bug: lampirkan hasil `Garuda-Launcher.exe --autotune` dan log dari tab **Konsol** (tombol Simpan Log).
@@ -412,6 +514,13 @@ Laporan bug: lampirkan hasil `Garuda-Launcher.exe --autotune` dan log dari tab *
 ## Changelog
 
 Riwayat lengkap ada di [CHANGELOG.md](CHANGELOG.md).
+
+### 0.0.4 · bahasa dan controller PS4
+
+- Instalasi baru dari GitHub dibuka dalam bahasa Inggris dengan terjemahan game Indonesia nonaktif.
+- Deteksi DualShock 4 melalui USB dan Bluetooth diperbaiki. Bahasa dan subtitle yang sudah disimpan tetap berlaku.
+- Notifikasi update tampil di Beranda, dan changelog ditampilkan setelah update. Installer runtime memverifikasi seluruh paket sebelum mengganti file.
+- Garuda Mod nonaktif pada instalasi baru dan memakai bahasa Inggris saat diaktifkan.
 
 ### 0.0.3 · pemeriksaan ukuran chunk geometri
 
@@ -425,7 +534,7 @@ Riwayat lengkap ada di [CHANGELOG.md](CHANGELOG.md).
 ### 0.0.1: rilis pertama di repo baru
 
 - Penomoran versi dimulai lagi dari 0.0.1; isinya mencakup semua fitur 2026.12.19 sampai 2026.12.19.10.
-- **Pengguna launcher 2026.12.19.x:** unduh `Garuda-Launcher-0.0.3-win64.zip` sekali secara manual dan ekstrak di atas
+- **Pengguna launcher 2026.12.19.x:** unduh paket `-win64.zip` terbaru sekali secara manual dan ekstrak di atas
   folder lama (save, cache shader, dan setting tetap). Update berikutnya terpasang otomatis lagi.
 - Nama produk kini **Garuda | hmei7.id** (judul jendela, info `garuda.exe`, banner dan kredit Garuda Mod).
 - Engine 2.4.5 (basis VODKA v0.8.0): keluar ke desktop dari F10, hujan terlihat jelas, terjemahan tanpa restart,

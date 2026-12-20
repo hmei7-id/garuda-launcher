@@ -1,6 +1,8 @@
 ﻿// Update card (Backup & Tools page) and the check at launcher start. Logic in Updater.cs.
 using System;
 using System.Diagnostics;
+using System.IO;
+using System.Linq;
 using System.Threading;
 using System.Windows;
 using System.Windows.Controls;
@@ -23,6 +25,32 @@ namespace GarudaLauncher
             Updater.CleanupAfterUpdate();
             if (screenshotMode || !Updater.CheckEnabled) return;
             RunUpdate(Updater.CanSelfUpdate && Updater.AutoInstall, 4000);
+        }
+
+        private void ShowInstalledUpdateNotes()
+        {
+            if (!Updater.CanSelfUpdate) return;
+            var state = Updater.ReadState();
+            string installed, seen;
+            if (!state.TryGetValue("installed", out installed) || installed != Updater.Version) return;
+            if (state.TryGetValue("seen_notes", out seen) && seen == installed) return;
+
+            string notes = "";
+            try
+            {
+                string path = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "CHANGELOG.md");
+                var section = File.ReadLines(path)
+                    .SkipWhile(line => !line.StartsWith("## [" + installed + "]", StringComparison.Ordinal))
+                    .Skip(1).TakeWhile(line => !line.StartsWith("## ", StringComparison.Ordinal));
+                notes = Updater.NotesSummary(new UpdateInfo { Notes = string.Join("\n", section) }, 12);
+            }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+
+            Updater.WriteState("seen_notes", installed);
+            string message = TF("upd_installed", installed);
+            if (notes.Length > 0) message += "\n\n" + notes;
+            MessageBox.Show(this, message, T("upd_hdr"), MessageBoxButton.OK, MessageBoxImage.Information);
         }
 
         /// <summary>Checks GitHub and, with <paramref name="install"/>, downloads + installs a newer release.</summary>
@@ -146,8 +174,9 @@ namespace GarudaLauncher
             {
                 _updateManual = false;
                 SetStatus(UpdateLineText(), state == "latest" ? Theme.AccentGreen : Theme.AccentAmber);
-                if (_activeTab == "home") SwitchTab("home");
+                if (_activeTab == "home" && state != "available") SwitchTab("home");
             }
+            if (_activeTab == "home" && state == "available") SwitchTab("home");
             if (_activeTab == "tools" && state != "downloading") SwitchTab("tools");
             else if (_updateLine != null) _updateLine.Text = UpdateLineText();
         }

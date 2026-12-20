@@ -4,7 +4,7 @@ $root = [System.IO.Path]::GetDirectoryName([System.IO.Path]::GetDirectoryName($P
 $csc  = 'C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe'
 $wpf  = 'C:\Windows\Microsoft.NET\Framework64\v4.0.30319\WPF'
 $out  = if ($Out) { $Out } else { Join-Path $root 'Garuda-Launcher.exe' }
-$ico  = Join-Path $root 'assets\garuda-launcher.ico'
+$ico  = Join-Path $PSScriptRoot 'assets\garuda-launcher.ico'
 
 if (-not (Test-Path -LiteralPath $csc)) { throw "Missing csc.exe: $csc" }
 if (-not (Test-Path -LiteralPath $ico)) { throw "Missing icon: $ico" }

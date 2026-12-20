@@ -14,7 +14,13 @@ namespace GarudaLauncher
 {
     public sealed class LauncherConfig
     {
-        public string Language = "id";           // "id" | "en"
+#if GARUDA_RELEASE
+        public const string DefaultLanguage = "en";
+#else
+        public const string DefaultLanguage = "id";
+#endif
+        public const string DefaultSubtitleLanguage = "en"; // Indonesian translation is opt-in.
+        public string Language = DefaultLanguage;          // "id" | "en"
         public string Console = "series-s";      // "series-s" | "series-x"
         public string ResMode = "ss_1080_nat";   // Full resolution/scale selector (no 720p blocker)
         public string Upscaler = "auto";         // "auto" | "dlss" | "fsr" | "xess"
@@ -90,7 +96,7 @@ namespace GarudaLauncher
         // AMER engine knobs (Settings -> Advanced when the runner is AMER)
         public string AmerTextureDetail = "full";    // LARP_TEXTURE_DETAIL: "full" | "1" | "2"
         public string Prompts = "playstation";       // in-game button icons: playstation | xbox | auto | keys (GARUDA_PROMPTS -> LARP_PROMPTS)
-        public string SubtitleLang = "en";           // "en" | "id": subtitles & game text (GARUDA_SUBTITLE_LANG; id = runtime translation, performance engine)
+        public string SubtitleLang = DefaultSubtitleLanguage; // "en" | "id": subtitles & game text (GARUDA_SUBTITLE_LANG)
         public bool DlssRr = false;                  // DLSS Ray Reconstruction (engine "Kualitas Visual" only; needs nvngx_dlssd.dll)
         // Ported from VODKA v0.8.0 (launcher only, no engine change):
         public bool Ps5Pro = false;                  // GARUDA_PS5PRO: console profile "PS5 Pro" = Series X + 47 title detail overrides ([untested] of settings.ini)
@@ -1396,8 +1402,8 @@ namespace GarudaLauncher
             var m = ReadSettingsMap();
             var cfg = new LauncherConfig();
 
-            string lang = Get(m, "GARUDA_MENU_LANGUAGE", "id").ToLowerInvariant();
-            cfg.Language = (lang == "en") ? "en" : "id";
+            string lang = Get(m, "GARUDA_MENU_LANGUAGE", LauncherConfig.DefaultLanguage).Trim().ToLowerInvariant();
+            cfg.Language = lang == "en" || lang == "id" ? lang : LauncherConfig.DefaultLanguage;
             bool hasLauncherProfile = m.ContainsKey("GARUDA_LAUNCHER_RES_MODE");
             cfg.Console = (Get(m, "GARUDA_MENU_CONSOLE", "series-s").ToLowerInvariant() == "series-x") ? "series-x" : "series-s";
             string dlss = Get(m, "GARUDA_MENU_DLSS", "off").ToLowerInvariant();
@@ -1525,7 +1531,8 @@ namespace GarudaLauncher
             // Default: every pipeline made at load on PCs with the RAM for it (about 16.5 GB for the engine);
             // the stall audit found the in-play waits gone with it (G5/G6/G10/G11: 0 waits).
             cfg.DlssRr = GetBool(m, "GARUDA_DLSS_RR", false);
-            cfg.SubtitleLang = Get(m, "GARUDA_SUBTITLE_LANG", "en").Trim().ToLowerInvariant() == "id" ? "id" : "en";
+            cfg.SubtitleLang = Get(m, "GARUDA_SUBTITLE_LANG", LauncherConfig.DefaultSubtitleLanguage).Trim().ToLowerInvariant() == "id"
+                ? "id" : LauncherConfig.DefaultSubtitleLanguage;
             string pr = Get(m, "GARUDA_PROMPTS", "playstation").Trim().ToLowerInvariant();
             cfg.Prompts = (pr == "xbox" || pr == "auto" || pr == "keys") ? pr : "playstation";
             string apm = Get(m, "GARUDA_AMER_PIPELINES", AmerBackend.DefaultPipelineMode()).Trim().ToLowerInvariant();
@@ -4058,77 +4065,80 @@ namespace GarudaLauncher
             sb.AppendLine("[Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12");
             sb.AppendLine("$dest = " + PsEscape(dir));
             sb.AppendLine("New-Item -ItemType Directory -Force -Path $dest | Out-Null");
-            // Leftovers of an earlier replace of a file that was in use (see Put-Runtime-File).
-            sb.AppendLine("Get-ChildItem -LiteralPath $dest -Recurse -Filter '*.old.*' -ErrorAction SilentlyContinue | ForEach-Object { Remove-Item -LiteralPath $_.FullName -Force -ErrorAction SilentlyContinue }");
-            sb.AppendLine("if (Get-Process -Name larp,vodka -ErrorAction SilentlyContinue) { Write-Output 'Note: the game is running and may be using these files; they are replaced now and take effect when the game is restarted.' }");
-            // A DLL the running game has loaded cannot be overwritten, but it can be renamed: the old file
-            // moves aside (deleted at the next install), and the new one takes its name.
-            sb.AppendLine("function Put-Runtime-File([string]$from, [string]$to) {");
-            sb.AppendLine("  New-Item -ItemType Directory -Force -Path (Split-Path $to) | Out-Null");
-            sb.AppendLine("  if (Test-Path -LiteralPath $to) {");
-            sb.AppendLine("    try { Remove-Item -LiteralPath $to -Force -ErrorAction Stop }");
-            sb.AppendLine("    catch { Rename-Item -LiteralPath $to -NewName ((Split-Path $to -Leaf) + '.old.' + [Guid]::NewGuid().ToString('N')) -Force -ErrorAction Stop }");
-            sb.AppendLine("  }");
-            sb.AppendLine("  Move-Item -LiteralPath $from -Destination $to -Force -ErrorAction Stop");
+            sb.AppendLine("function Get-RuntimeDownload([string]$url, [string]$file) {");
+            sb.AppendLine("  if (Get-Command curl.exe -ErrorAction SilentlyContinue) {");
+            sb.AppendLine("    & curl.exe --location --fail --silent --show-error --connect-timeout 20 --max-time 600 --retry 2 --retry-max-time 600 --output $file $url");
+            sb.AppendLine("    if ($LASTEXITCODE -ne 0) { throw ('Download failed: ' + $url) }");
+            sb.AppendLine("  } else { Invoke-WebRequest -Uri $url -OutFile $file -UseBasicParsing -TimeoutSec 600 }");
             sb.AppendLine("}");
-
-            if (def.IsFilesSource)
+            sb.AppendLine("$stagingDir = Join-Path $dest ('.garuda-stage-' + [Guid]::NewGuid().ToString('N'))");
+            sb.AppendLine("New-Item -ItemType Directory -Path $stagingDir | Out-Null");
+            sb.AppendLine("$changes = New-Object 'System.Collections.Generic.List[object]'");
+            sb.AppendLine("try {");
+            if (!def.IsFilesSource)
             {
-                foreach (RuntimeMember m in def.Members)
-                {
-                    string fileUrl = def.SourceUrl.TrimEnd('/') + "/" + m.RelPath.Replace('\\', '/');
-                    string target = Path.Combine(dir, m.RelPath);
-                    sb.AppendLine("Write-Output ('Downloading ' + " + PsEscape(m.RelPath) + ")");
-                    sb.AppendLine("$t = " + PsEscape(target));
-                    sb.AppendLine("$part = $t + '.part.' + [Guid]::NewGuid().ToString('N')");
-                    sb.AppendLine("try {");
-                    sb.AppendLine("  if (Get-Command curl.exe -ErrorAction SilentlyContinue) { & curl.exe --location --fail --silent --show-error --output $part " + PsEscape(fileUrl) + "; if ($LASTEXITCODE -ne 0) { throw 'Download failed' } }");
-                    sb.AppendLine("  else { Invoke-WebRequest -Uri " + PsEscape(fileUrl) + " -OutFile $part -UseBasicParsing }");
-                    sb.AppendLine("  $h = (Get-FileHash -LiteralPath $part -Algorithm SHA256).Hash");
-                    sb.AppendLine("  $ok = $false");
-                    foreach (string ksha in m.KnownSha256s)
-                        sb.AppendLine("  if ($h -eq " + PsEscape(ksha) + ") { $ok = $true }");
-                    sb.AppendLine("  if (-not $ok) { throw ('SHA-256 mismatch for ' + " + PsEscape(m.RelPath) + " + ': ' + $h) }");
-                    sb.AppendLine("  Put-Runtime-File $part $t");
-                    sb.AppendLine("} finally { Remove-Item -LiteralPath $part -Force -ErrorAction SilentlyContinue }");
-                }
-            }
-            else
-            {
-                sb.AppendLine("Add-Type -AssemblyName System.IO.Compression.FileSystem");
-                sb.AppendLine("$zipTmp = Join-Path $env:TEMP ('garuda_pkg_' + [Guid]::NewGuid().ToString('N') + '.zip')");
-                sb.AppendLine("try {");
+                sb.AppendLine("  Add-Type -AssemblyName System.IO.Compression.FileSystem");
+                sb.AppendLine("  $archive = Join-Path $stagingDir 'runtime.zip'");
                 sb.AppendLine("  Write-Output ('Downloading archive: ' + " + PsEscape(def.SourceUrl) + ")");
-                sb.AppendLine("  if (Get-Command curl.exe -ErrorAction SilentlyContinue) { & curl.exe --location --fail --silent --show-error --output $zipTmp " + PsEscape(def.SourceUrl) + "; if ($LASTEXITCODE -ne 0) { throw 'Archive download failed' } }");
-                sb.AppendLine("  else { Invoke-WebRequest -Uri " + PsEscape(def.SourceUrl) + " -OutFile $zipTmp -UseBasicParsing }");
+                sb.AppendLine("  Get-RuntimeDownload " + PsEscape(def.SourceUrl) + " $archive");
                 if (!string.IsNullOrEmpty(def.ArchivePin))
                 {
-                    sb.AppendLine("  $zh = (Get-FileHash -LiteralPath $zipTmp -Algorithm SHA256).Hash");
-                    sb.AppendLine("  if ($zh -ne " + PsEscape(def.ArchivePin) + ") { throw ('Archive SHA-256 mismatch: ' + $zh) }");
+                    sb.AppendLine("  $hash = (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash");
+                    sb.AppendLine("  if ($hash -ne " + PsEscape(def.ArchivePin) + ") { throw ('Archive SHA-256 mismatch: ' + $hash) }");
                 }
-                sb.AppendLine("  $zip = [IO.Compression.ZipFile]::OpenRead($zipTmp)");
-                sb.AppendLine("  try {");
-                foreach (RuntimeMember m in def.Members)
-                {
-                    string target = Path.Combine(dir, m.RelPath);
-                    sb.AppendLine("    $entry = $zip.Entries | Where-Object { $_.FullName -eq " + PsEscape(m.ArchiveEntry) + " } | Select-Object -First 1");
-                    sb.AppendLine("    if (-not $entry) { throw ('Missing archive member: ' + " + PsEscape(m.ArchiveEntry) + ") }");
-                    sb.AppendLine("    $t = " + PsEscape(target));
-                    sb.AppendLine("    New-Item -ItemType Directory -Force -Path (Split-Path $t) | Out-Null");
-                    sb.AppendLine("    $part = $t + '.part.' + [Guid]::NewGuid().ToString('N')");
-                    sb.AppendLine("    try {");
-                    sb.AppendLine("      [IO.Compression.ZipFileExtensions]::ExtractToFile($entry, $part, $true)");
-                    sb.AppendLine("      $mh = (Get-FileHash -LiteralPath $part -Algorithm SHA256).Hash");
-                    sb.AppendLine("      $ok = $false");
-                    foreach (string ksha in m.KnownSha256s)
-                        sb.AppendLine("      if ($mh -eq " + PsEscape(ksha) + ") { $ok = $true }");
-                    sb.AppendLine("      if (-not $ok) { throw ('Member SHA-256 mismatch for ' + " + PsEscape(m.RelPath) + " + ': ' + $mh) }");
-                    sb.AppendLine("      Put-Runtime-File $part $t");
-                    sb.AppendLine("    } finally { Remove-Item -LiteralPath $part -Force -ErrorAction SilentlyContinue }");
-                }
-                sb.AppendLine("  } finally { $zip.Dispose() }");
-                sb.AppendLine("} finally { Remove-Item -LiteralPath $zipTmp -Force -ErrorAction SilentlyContinue }");
+                sb.AppendLine("  $zip = [IO.Compression.ZipFile]::OpenRead($archive)");
             }
+
+            foreach (RuntimeMember m in def.Members)
+            {
+                sb.AppendLine("  $from = Join-Path $stagingDir " + PsEscape(m.RelPath));
+                sb.AppendLine("  New-Item -ItemType Directory -Force -Path (Split-Path $from) | Out-Null");
+                if (def.IsFilesSource)
+                {
+                    string fileUrl = def.SourceUrl.TrimEnd('/') + "/" + m.RelPath.Replace('\\', '/');
+                    sb.AppendLine("  Write-Output ('Downloading ' + " + PsEscape(m.RelPath) + ")");
+                    sb.AppendLine("  Get-RuntimeDownload " + PsEscape(fileUrl) + " $from");
+                }
+                else
+                {
+                    sb.AppendLine("  $entry = $zip.Entries | Where-Object { $_.FullName -eq " + PsEscape(m.ArchiveEntry) + " } | Select-Object -First 1");
+                    sb.AppendLine("  if (-not $entry) { throw ('Missing archive member: ' + " + PsEscape(m.ArchiveEntry) + ") }");
+                    sb.AppendLine("  [IO.Compression.ZipFileExtensions]::ExtractToFile($entry, $from)");
+                }
+                sb.AppendLine("  $hash = (Get-FileHash -LiteralPath $from -Algorithm SHA256).Hash");
+                sb.AppendLine("  if (@(" + string.Join(", ", m.KnownSha256s.Select(PsEscape)) + ") -notcontains $hash) { throw ('SHA-256 mismatch for ' + " + PsEscape(m.RelPath) + " + ': ' + $hash) }");
+                sb.AppendLine("  $changes.Add([pscustomobject]@{ From = $from; To = (Join-Path $dest " + PsEscape(m.RelPath) + "); Backup = $null; Installed = $false })");
+            }
+            // Keep the installed package intact until every download has passed verification.
+            sb.AppendLine("  if ($zip) { $zip.Dispose(); $zip = $null }");
+            sb.AppendLine("  $lockFile = [IO.File]::Open((Join-Path $dest '.garuda-runtime-lock'), 'OpenOrCreate', 'ReadWrite', 'None')");
+            sb.AppendLine("  foreach ($change in $changes) {");
+            sb.AppendLine("    New-Item -ItemType Directory -Force -Path (Split-Path $change.To) | Out-Null");
+            sb.AppendLine("    if ([IO.File]::Exists($change.To)) {");
+            sb.AppendLine("      $backup = $change.To + '.old.' + [Guid]::NewGuid().ToString('N')");
+            sb.AppendLine("      [IO.File]::Move($change.To, $backup)");
+            sb.AppendLine("      $change.Backup = $backup");
+            sb.AppendLine("    }");
+            sb.AppendLine("    [IO.File]::Move($change.From, $change.To)");
+            sb.AppendLine("    $change.Installed = $true");
+            sb.AppendLine("  }");
+            sb.AppendLine("  foreach ($change in $changes) {");
+            sb.AppendLine("    if ($change.Backup) { Remove-Item -LiteralPath $change.Backup -Force -ErrorAction SilentlyContinue }");
+            sb.AppendLine("  }");
+            sb.AppendLine("} catch {");
+            sb.AppendLine("  for ($i = $changes.Count - 1; $i -ge 0; $i--) {");
+            sb.AppendLine("    $change = $changes[$i]");
+            sb.AppendLine("    try {");
+            sb.AppendLine("      if ($change.Installed) { [IO.File]::Delete($change.To) }");
+            sb.AppendLine("      if ($change.Backup) { [IO.File]::Move($change.Backup, $change.To) }");
+            sb.AppendLine("    } catch { Write-Output ('[ERR] Could not restore ' + $change.To + ': ' + $_.Exception.Message) }");
+            sb.AppendLine("  }");
+            sb.AppendLine("  throw");
+            sb.AppendLine("} finally {");
+            sb.AppendLine("  if ($zip) { $zip.Dispose() }");
+            sb.AppendLine("  if ($lockFile) { $lockFile.Dispose() }");
+            sb.AppendLine("  Remove-Item -LiteralPath $stagingDir -Recurse -Force -ErrorAction SilentlyContinue");
+            sb.AppendLine("}");
             sb.AppendLine("Write-Output ('Installed ' + " + PsEscape(pkg.Title) + ")");
             return RunPsScript(sb.ToString(), log);
         }
