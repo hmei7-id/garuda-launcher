@@ -8,7 +8,7 @@
 
 ## English
 
-Garuda Launcher is a Windows launcher and a home for **garuda.exe**, a GPL-3.0 engine based on [VODKA](https://github.com/skuza-oss/vodka) and [larp](https://github.com/larpcity/larp). It runs your own copy of the Xbox Series game build 1.0.2.1 on Windows. The repository and release packages contain launcher and engine files. Bring your own legally obtained game files.
+Garuda Launcher runs **garuda.exe**, a GPL-3.0 Windows compatibility engine based on VODKA's larp code with Garuda patches. The launcher also draws on AMER and Whiskey. Use your own legally obtained copy of the Xbox Series game build 1.0.2.1.
 
 ### Install and play
 
@@ -88,7 +88,14 @@ Use the Rust and Windows SDK instructions under [Build dari source](#build-dari-
 
 **0.0.4** adds English defaults for new GitHub installations, an explicit Indonesian translation setting, and improved DualShock 4 detection. See [CHANGELOG.md](CHANGELOG.md) for the release history.
 
-Garuda Launcher and the engine are distributed under [GNU GPL v3.0](LICENSE). Credits include the larp, VODKA, AMER, Whiskey, cekcokGG, ACDevkit and ViceHook contributors. Third-party components carry their own licenses in **garuda_engine\licenses** and **garuda_engine\CREDITS.md**.
+Garuda Launcher and the engine are distributed under [GNU GPL v3.0](LICENSE).
+
+- **VODKA by skuza** provides the direct engine base. The bundled Garuda engine is built from the [source archive](source/engine/). Follow new upstream releases on [VODKA Releases](https://github.com/skuza-oss/vodka/releases/latest).
+- **AMER by Moriz Brasco** contributed launcher design and the engine launch integration. [AMER](https://github.com/MorizBrasco/amer)
+- **Whiskey by frizzynero** is a reference for the launcher interface. [Whiskey attribution in VODKA](https://github.com/skuza-oss/vodka#credits)
+- **larp and its contributors** provide the upstream compatibility layer. [LarpCity / larp](https://github.com/larpcity/larp/)
+
+Additional credits go to cekcokGG, ACDevkit and ViceHook. Third-party licenses and attributions are included in **garuda_engine\licenses** and **garuda_engine\CREDITS.md**.
 
 ---
 
@@ -128,8 +135,8 @@ Garuda Launcher and the engine are distributed under [GNU GPL v3.0](LICENSE). Cr
 
 ## Apa ini
 
-**Garuda Launcher** adalah launcher WPF (C#) yang menyiapkan dan menjalankan **garuda.exe**, engine turunan
-[VODKA](https://github.com/skuza-oss/vodka) / [larp](https://github.com/larpcity/larp) (GPL-3.0) (versi rilis: basis VODKA v0.8.0 + patch Garuda) dengan tambahan Garuda:
+**Garuda Launcher** adalah launcher WPF (C#) yang menyiapkan dan menjalankan **garuda.exe**, engine GPL-3.0
+berbasis VODKA dari keluarga larp dengan patch Garuda. Launcher juga mengambil rujukan dari AMER dan Whiskey.
 
 - Antarmuka rilis GitHub memakai **English** untuk profil baru. Pilih **Bahasa Indonesia** dari menu bahasa launcher.
 - **Auto Setting**: membaca hardware PC, memperbaiki penyebab stutter secara otomatis, dan memilih setting terbaik.
@@ -547,9 +554,11 @@ Riwayat lengkap ada di [CHANGELOG.md](CHANGELOG.md).
 Repositori ini (source launcher, weather-fix, dan engine) dirilis di bawah **GNU GPL v3.0**: lihat file
 [`LICENSE`](LICENSE) di root repo. Komponen pihak ketiga tetap di bawah lisensinya masing-masing (daftar di bawah).
 
-- **Engine garuda.exe**: GNU GPL v3.0 (`garuda_engine/LICENSE.txt`). Sumber lengkap versi yang dirilis ada di
-  `source/engine/`. Dibangun di atas [larpcity/larp](https://github.com/larpcity/larp),
-  [skuza-oss/vodka](https://github.com/skuza-oss/vodka), AMER, Whiskey, dan kontributor lain (lihat `CREDITS.md`).
+- **VODKA oleh skuza** menjadi basis langsung engine. Kode sumber engine Garuda yang dibundel ada di [arsip sumber](source/engine/).
+  Ikuti versi terbaru upstream di [VODKA Releases](https://github.com/skuza-oss/vodka/releases/latest).
+- **AMER oleh Moriz Brasco** menjadi rujukan desain launcher dan integrasi peluncuran engine. [AMER](https://github.com/MorizBrasco/amer)
+- **Whiskey oleh frizzynero** menjadi rujukan antarmuka launcher. [Kredit Whiskey di VODKA](https://github.com/skuza-oss/vodka#credits)
+- **larp dan para kontributornya** menyediakan basis lapisan kompatibilitas upstream. [LarpCity / larp](https://github.com/larpcity/larp/)
 - **Paket bahasa Indonesia**: [cekcokGG](https://github.com/jati251/cekcokGG) oleh jati251 (GPL-3.0).
 - **Garuda Mod**: dibangun dari menu open source karya ACDevkit dan kontributornya (MIT) + **ViceHook** (MIT).
   Lisensi di `garuda_engine/licenses/`.
