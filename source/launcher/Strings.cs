@@ -341,6 +341,13 @@ namespace GarudaLauncher
             Add("mods_title", "Manajer Mod (.dll & .asi)", "Mods Manager (.dll & .asi)");
             Add("mods_sub", "Kelola mod native (.dll dan .asi / ViceHook.dll) dari %LOCALAPPDATA%\\garuda\\mods dan folder mods\\ di samping executable. Urutan muat: ViceHook.dll terlebih dahulu -> .dll -> .asi.", "Manage native mods (.dll and .asi / ViceHook.dll) across %LOCALAPPDATA%\\garuda\\mods and <exe_dir>\\mods. Load order: ViceHook.dll first -> .dll -> .asi.");
             Add("grp_mods_cfg", "Pengaturan Loader Mod", "Mod Loader Settings");
+            Add("music_apps_title", "Aplikasi Musik", "Music Apps");
+            Add("music_apps_help", "Gabungan Spotify + Apple Music + YouTube Music: ketiga app hadir di ponsel 3D; tekan F8 untuk menu pilihan 3 player (atau langsung Ctrl+F1 Spotify, Ctrl+F2 Apple Music, Ctrl+F3 YT Music).", "Combines Spotify + Apple Music + YouTube Music: all 3 apps appear on the 3D phone; press F8 for the 3-player picker menu (or Ctrl+F1 Spotify, Ctrl+F2 Apple Music, Ctrl+F3 YT Music directly).");
+            Add("music_apps_all", "Semua (Spotify + Apple + YT Music)", "All (Spotify + Apple + YT Music)");
+            Add("music_apps_ytmusic", "YouTube Music", "YouTube Music");
+            Add("music_apps_off", "Mati", "Off");
+            Add("music_radio_title", "Stasiun Radio Mobil (Mode Gabungan)", "Car Radio Station (Combined Mode)");
+            Add("music_radio_help", "Ketiga aplikasi tetap aktif di ponsel & HUD; pilih satu yang memakai slot radio mobil (Default: YouTube Music agar ketiga plugin aktif bersamaan tanpa error).", "All three apps stay active on the phone & HUD; pick which one owns the in-car custom radio station (Default: YouTube Music so all three plugins initialize together cleanly).");
             Add("lbl_mods_enable", "Aktifkan Mod", "Enable Mods");
             Add("h_mods_enable", "Default AKTIF. Jika dimatikan, semua mod dilewati sementara tanpa menghapus file.", "Default ON. When turned off, all mods are skipped cleanly without deleting files.");
             Add("lbl_mods_dir", "Folder Mod Kustom (Opsional)", "Custom Mods Folder (Optional)");
@@ -783,6 +790,50 @@ namespace GarudaLauncher
             Add("sv_note_prompt", "Catatan untuk slot ini (kosongkan untuk menghapus):", "Note for this slot (empty to remove):");
             Add("sv_ok", "OK", "OK");
             Add("sv_cancel", "Batal", "Cancel");
+            // Cache Folder Picker, HDD->SSD Detection & Precompile Progress UI
+            Add("cache_folder_title", "Folder Cache Shader (Wajib SSD)", "Shader Cache Folder (SSD Required)");
+            Add("cache_folder_help", "Pilih folder penyimpanan cache shader & pipeline. Wajib berada di SSD/NVMe — HDD menyebabkan stutter berat dan loading sangat lambat.", "Choose where shader & pipeline cache files are stored. Must be on an SSD/NVMe — HDD causes severe stutter and slow loading.");
+            Add("cache_btn_pick", "Pilih Folder Cache", "Choose Cache Folder");
+            Add("cache_btn_default", "Default", "Default");
+            Add("cache_btn_move_ssd", "Pindah ke SSD ({0})", "Switch to SSD ({0})");
+            Add("cache_badge_ssd", "SSD ({0}) • {1} GB kosong", "SSD ({0}) • {1} GB free");
+            Add("cache_badge_hdd", "HDD TERDETEKSI • HARUS GANTI KE SSD!", "HDD DETECTED • MUST SWITCH TO SSD!");
+            Add("cache_badge_unknown", "Drive {0} • {1} GB kosong", "Drive {0} • {1} GB free");
+            Add("cache_shaders_compiled", "{0:N0} shader sudah dicompile (precompile hanya compile yg belum)", "{0:N0} shaders already compiled (precompile only builds missing ones)");
+            Add("cache_shaders_empty", "Belum ada shader dicompile di folder ini", "No compiled shaders in this folder yet");
+            Add("cache_hdd_banner_title", "Folder Cache Berada di HDD — Harus Ganti ke SSD!", "Cache Folder Is on an HDD — Switch to an SSD!");
+            Add("cache_hdd_banner_body", "Folder cache saat ini ({0}) terdeteksi di hard disk (HDD). Shader cache & DirectStorage sangat lambat di HDD dan membuat game patah-patah. Pindahkan folder cache ke SSD sekarang.", "Current cache folder ({0}) is on a mechanical hard drive (HDD). Shader cache & DirectStorage stutter heavily on HDD. Switch the cache folder to an SSD now.");
+            Add("cache_hdd_reject", "Folder yang dipilih ({0}) berada di HDD!\n\nShader cache harus berada di SSD agar game lancar dan precompile cepat.\n\nSSD terdeteksi di PC Anda:\n{1}\n\nKlik OK untuk langsung memakai folder SSD yang disarankan ({2}), atau Cancel untuk memilih folder lain di SSD.", "The selected folder ({0}) is on an HDD!\n\nShader cache must be on an SSD for smooth gameplay and fast precompilation.\n\nSSDs detected on this PC:\n{1}\n\nClick OK to switch to the recommended SSD folder ({2}), or Cancel to pick another folder on an SSD.");
+            Add("cache_hdd_reject_nossd", "Peringatan: folder yang dipilih ({0}) terdeteksi di HDD dan belum ada SSD lain yang terdeteksi. Sangat disarankan memakai SSD untuk folder cache shader.", "Warning: the selected folder ({0}) is on an HDD and no SSD drive was detected. An SSD is strongly recommended for the shader cache.");
+            Add("cache_hdd_gate_prompt", "Folder cache saat ini ({0}) berada di HDD!\n\nHarus ganti ke SSD agar tidak stutter dan precompile cepat.\nSSD yang disarankan: {1}\n\nKlik Yes untuk otomatis pindah ke SSD sekarang, atau No untuk batal dan pilih folder SSD sendiri.", "Current cache folder ({0}) is on an HDD!\n\nPlease switch to an SSD to avoid stutter and slow precompilation.\nRecommended SSD folder: {1}\n\nClick Yes to switch to the SSD automatically now, or No to cancel and pick an SSD folder yourself.");
+            Add("cache_switched_ssd", "Folder cache dipindahkan ke SSD: {0}", "Cache folder switched to SSD: {0}");
+
+            Add("prep_card_title", "Precompile Shader (Otomatis Deteksi CPU & Cache)", "Shader Precompile (Auto CPU & Cache Detection)");
+            Add("prep_cpu_fmt", "CPU: {0} ({1}C/{2}T) • {3} worker otomatis", "CPU: {0} ({1}C/{2}T) • {3} auto workers");
+            Add("prep_phase_init", "Mendeteksi CPU & memeriksa shader yang sudah dicompile…", "Detecting CPU & checking already-compiled shaders…");
+            Add("prep_phase_scan", "Memindai file game & mengecek cache ({0:N0} file, {1:N0} shader ditemukan, {2:N0} dicek)…", "Scanning game files & checking cache ({0:N0} files, {1:N0} shaders found, {2:N0} checked)…");
+            Add("prep_phase_compile", "Mengcompile shader yang belum ada: {0:N0} / {1:N0} ({2:0.0}%) • {3}", "Compiling missing shaders: {0:N0} / {1:N0} ({2:0.0}%) • {3}");
+            Add("prep_done_uptodate", "Selesai! Semua shader sudah tercompile ({0:N0} sudah ada di cache, 0 perlu dicompile ulang).", "Done! All shaders are already compiled ({0:N0} cached, 0 needed recompiling).");
+            Add("prep_done_compiled", "Precompile selesai! {0:N0} shader baru dicompile, {1:N0} sudah ada (dilewati), {2:N0} pipeline siap.", "Precompile complete! {0:N0} newly compiled, {1:N0} already cached (skipped), {2:N0} pipelines ready.");
+            Add("prep_done_generic", "Precompile selesai dalam {0}.", "Precompile finished in {0}.");
+            Add("prep_failed", "Precompile berhenti dengan kode {0}. Shader yang sudah selesai tetap tersimpan di cache.", "Precompile stopped with exit code {0}. Already-compiled shaders remain saved in cache.");
+            Add("st_bar_preloading_pct", "Precompile shader {0:0}% ({1:N0}/{2:N0}) • {3}", "Precompiling shaders {0:0}% ({1:N0}/{2:N0}) • {3}");
+
+            // Engine Selector (Garuda vs LARP More Better) & Per-Engine Auto Shader Cache
+            Add("eng_pick_title", "Pilih Engine", "Engine Selection");
+            Add("eng_pick_help", "Pilih antara Garuda Engine bawaan (garuda.exe) atau LARP More Better (larp.exe). Cache shader & deteksi kompilasi otomatis mengikuti engine yang dipilih.", "Switch between built-in Garuda Engine (garuda.exe) or LARP More Better (larp.exe). Shader cache & compiled-shader detection switch automatically per engine.");
+            Add("eng_opt_garuda", "Garuda Engine (garuda.exe)", "Garuda Engine (garuda.exe)");
+            Add("eng_opt_larp", "LARP More Better (larp.exe)", "LARP More Better (larp.exe)");
+            Add("eng_larp_missing", "LARP More Better (larp.exe) belum terpasang. Klik Unduh LARP atau Pilih larp.exe yang sudah Anda unduh.", "LARP More Better (larp.exe) is not installed yet. Click Download LARP or Browse an existing larp.exe.");
+            Add("eng_larp_btn_download", "Unduh & Pasang LARP v0.7.0", "Download & Install LARP v0.7.0");
+            Add("eng_larp_btn_browse", "Pilih larp.exe…", "Browse larp.exe…");
+            Add("eng_larp_btn_releases", "Buka Halaman Rilis LARP", "Open LARP Releases");
+            Add("eng_larp_downloading", "Mengunduh LARP More Better v0.7.0-hotfix2 ({0})…", "Downloading LARP More Better v0.7.0-hotfix2 ({0})…");
+            Add("eng_larp_installed", "LARP More Better terpasang & aktif: {0}", "LARP More Better installed & active: {0}");
+            Add("eng_larp_err", "Gagal memasang LARP More Better: {0}", "Failed to install LARP More Better: {0}");
+            Add("eng_cache_auto_tag", "Cache {0} (otomatis terdeteksi)", "{0} Cache (auto-detected)");
+            Add("cache_larp_pack_compiled", "{0:N0} shader + {1} pack/katalog LARP terdeteksi (hanya compile yg belum)", "{0:N0} shaders + {1} LARP pack/catalog detected (only compiles missing)");
+
             AddAutoTuneStrings();
             AddEngineCheckStrings();   // EngineCheckUi.cs: Cek Engine card
             AddUpdaterStrings();    // UpdaterUi.cs: GitHub update card   // AutoTuneStrings.cs: Auto Setting, PS5 Pro, owned add-ons

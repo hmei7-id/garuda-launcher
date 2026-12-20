@@ -168,12 +168,204 @@ namespace GarudaLauncher
             return null;
         }
 
-        /// <summary>A LARP-contract engine: AMER's larp.exe or VODKA's vodka.exe (same `run` command and LARP_* variables).</summary>
+        /// <summary>True when runnerPath points to an external LARP More Better binary (larp.exe / larp-znver5.exe outside garuda_engine).</summary>
+        public static bool IsLarpEngine(string runnerPath)
+        {
+            if (string.IsNullOrEmpty(runnerPath)) return false;
+            string n = Path.GetFileName(runnerPath);
+            if (!string.Equals(n, "larp.exe", StringComparison.OrdinalIgnoreCase)
+                && !string.Equals(n, "larp-znver5.exe", StringComparison.OrdinalIgnoreCase))
+                return false;
+            try
+            {
+                string bin = Path.GetDirectoryName(Path.GetFullPath(runnerPath));
+                string parent = Path.GetDirectoryName(bin);
+                if (string.Equals(Path.GetFileName(parent), "garuda_engine", StringComparison.OrdinalIgnoreCase))
+                    return false;
+            }
+            catch { }
+            return true;
+        }
+
+        public static string EngineDisplayName(string runnerPath)
+        {
+            if (IsLarpEngine(runnerPath)) return "LARP More Better";
+            if (IsVodka(runnerPath)) return "VODKA";
+            return "Garuda";
+        }
+
+        public static string FindLarpRunner(string savedLarpPath = null)
+        {
+            var c = new List<string>();
+            if (!string.IsNullOrWhiteSpace(savedLarpPath)) c.Add(savedLarpPath.Trim().Trim('"'));
+            string env = Environment.GetEnvironmentVariable("GARUDA_LARP_EXE");
+            if (!string.IsNullOrWhiteSpace(env)) c.Add(env.Trim().Trim('"'));
+            c.Add(Path.Combine(Paths.RepoRoot, @"larp_engine\bin\larp.exe"));
+            c.Add(Path.Combine(Paths.GarudaAppData, @"larp_engine\bin\larp.exe"));
+#if !GARUDA_RELEASE
+            c.Add(@"F:\project_six\larp_engine\bin\larp.exe");
+            c.Add(@"F:\larp-1.2.3\larp.exe");
+#endif
+            foreach (string x in c)
+            {
+                try { if (!string.IsNullOrEmpty(x) && File.Exists(x)) return Path.GetFullPath(x); }
+                catch { }
+            }
+            return null;
+        }
+
+        public const string LarpReleasesUrl = "https://git.gtahub.st/larp-more-better/larp-more-better/releases";
+        public const string LarpDropinUrl = "https://git.gtahub.st/larp-more-better/larp-more-better/releases/download/v0.7.0-hotfix2/LarpMoreBetter-0.7.0-hotfix2-dropin.zip";
+        public const string LarpDropinSha256 = "3604017b44978a56f1299f37c58b776684c425c59215ad1617d91cce53e830ca";
+
+        public static string DownloadAndInstallLarp(string garudaRunner, Action<string> onProgress, out string error)
+        {
+            error = "";
+            string baseDir = Path.Combine(Paths.RepoRoot, "larp_engine");
+            try
+            {
+                Directory.CreateDirectory(baseDir);
+                string probe = Path.Combine(baseDir, ".write-probe");
+                File.WriteAllText(probe, "ok");
+                File.Delete(probe);
+            }
+            catch
+            {
+                baseDir = Path.Combine(Paths.GarudaAppData, "larp_engine");
+                Directory.CreateDirectory(baseDir);
+            }
+            string binDir = Path.Combine(baseDir, "bin");
+            Directory.CreateDirectory(binDir);
+            string tmpZip = Path.Combine(Path.GetTempPath(), "garuda-lmb-" + Guid.NewGuid().ToString("N") + ".zip");
+            string tmpEx = Path.Combine(Path.GetTempPath(), "garuda-lmb-ex-" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                System.Net.ServicePointManager.SecurityProtocol = System.Net.SecurityProtocolType.Tls12;
+                if (onProgress != null) onProgress("0%");
+                var req = (System.Net.HttpWebRequest)System.Net.WebRequest.Create(LarpDropinUrl);
+                req.UserAgent = "GarudaLauncher/" + Updater.Version;
+                req.Timeout = 30000;
+                using (var resp = (System.Net.HttpWebResponse)req.GetResponse())
+                using (var src = resp.GetResponseStream())
+                using (var dst = File.Create(tmpZip))
+                {
+                    long total = resp.ContentLength;
+                    byte[] buf = new byte[65536];
+                    long done = 0;
+                    int n;
+                    int lastPct = -1;
+                    while ((n = src.Read(buf, 0, buf.Length)) > 0)
+                    {
+                        dst.Write(buf, 0, n);
+                        done += n;
+                        if (total > 0)
+                        {
+                            int pct = (int)((done * 100L) / total);
+                            if (pct != lastPct)
+                            {
+                                lastPct = pct;
+                                if (onProgress != null) onProgress(pct.ToString(CultureInfo.InvariantCulture) + "%");
+                            }
+                        }
+                    }
+                }
+                if (onProgress != null) onProgress("SHA-256...");
+                string gotHash;
+                using (var sha = System.Security.Cryptography.SHA256.Create())
+                using (var fs = File.OpenRead(tmpZip))
+                    gotHash = BitConverter.ToString(sha.ComputeHash(fs)).Replace("-", "").ToLowerInvariant();
+                if (!string.Equals(gotHash, LarpDropinSha256, StringComparison.OrdinalIgnoreCase))
+                {
+                    error = "SHA-256 mismatch (" + gotHash + ")";
+                    return null;
+                }
+                if (onProgress != null) onProgress("Extracting...");
+                System.IO.Compression.ZipFile.ExtractToDirectory(tmpZip, tmpEx);
+                string srcBin = Path.Combine(tmpEx, "bin");
+                if (!Directory.Exists(srcBin)) srcBin = tmpEx;
+                foreach (string f in Directory.GetFiles(srcBin))
+                    File.Copy(f, Path.Combine(binDir, Path.GetFileName(f)), true);
+
+                // Copy shared D3D12 Agility SDK, SDL3, and VC++ runtime DLLs beside larp.exe if available from garuda_engine\bin
+                try
+                {
+                    string gBin = (!string.IsNullOrEmpty(garudaRunner) && File.Exists(garudaRunner))
+                        ? Path.GetDirectoryName(Path.GetFullPath(garudaRunner))
+                        : Path.Combine(Paths.RepoRoot, @"garuda_engine\bin");
+                    if (Directory.Exists(gBin))
+                    {
+                        foreach (string dll in new[] { "SDL3.dll", "msvcp140.dll", "vcruntime140.dll", "vcruntime140_1.dll" })
+                        {
+                            string s = Path.Combine(gBin, dll);
+                            string d = Path.Combine(binDir, dll);
+                            if (File.Exists(s) && !File.Exists(d)) File.Copy(s, d, false);
+                        }
+                        string sD3d = Path.Combine(gBin, @"D3D12\D3D12Core.dll");
+                        if (File.Exists(sD3d))
+                        {
+                            string dD3dDir = Path.Combine(binDir, "D3D12");
+                            Directory.CreateDirectory(dD3dDir);
+                            string dD3d = Path.Combine(dD3dDir, "D3D12Core.dll");
+                            if (!File.Exists(dD3d)) File.Copy(sD3d, dD3d, false);
+                        }
+                    }
+                }
+                catch { }
+
+                string exePath = Path.Combine(binDir, "larp.exe");
+                if (!File.Exists(exePath)) { error = "larp.exe not found in archive"; return null; }
+                return exePath;
+            }
+            catch (Exception ex)
+            {
+                error = ex.Message;
+                return null;
+            }
+            finally
+            {
+                try { if (File.Exists(tmpZip)) File.Delete(tmpZip); } catch { }
+                try { if (Directory.Exists(tmpEx)) Directory.Delete(tmpEx, true); } catch { }
+            }
+        }
+
+        /// <summary>Auto-detects the shader cache directory for a LARP More Better installation, checking beside the runner and %LOCALAPPDATA%\larp\cache.</summary>
+        public static string AutoDetectLarpCacheDir(string larpRunner)
+        {
+            var candidates = new List<string>();
+            if (!string.IsNullOrEmpty(larpRunner))
+            {
+                try
+                {
+                    string binDir = Path.GetDirectoryName(Path.GetFullPath(larpRunner));
+                    string rootDir = Path.GetDirectoryName(binDir);
+                    if (string.Equals(Path.GetFileName(binDir), "bin", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrEmpty(rootDir))
+                        candidates.Add(Path.Combine(rootDir, "cache"));
+                    candidates.Add(Path.Combine(binDir, "cache"));
+                }
+                catch { }
+            }
+            string localLarp = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"larp\cache");
+            candidates.Add(localLarp);
+            // Prefer the first candidate that already contains compiled shaders or LARP pipeline catalogs/packfiles!
+            foreach (string c in candidates.Distinct(StringComparer.OrdinalIgnoreCase))
+            {
+                try
+                {
+                    if (Directory.Exists(Path.Combine(c, "shaders")) || Directory.Exists(Path.Combine(c, "pipelines")))
+                        return c;
+                }
+                catch { }
+            }
+            return candidates.Count > 0 ? candidates[0] : localLarp;
+        }
+
+        /// <summary>A LARP-contract engine: AMER's larp.exe, LARP More Better, VODKA's vodka.exe, or Garuda's garuda.exe.</summary>
         public static bool IsAmer(string runnerPath)
         {
             if (string.IsNullOrEmpty(runnerPath)) return false;
             string n = Path.GetFileName(runnerPath);
             if (string.Equals(n, "larp.exe", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(n, "larp-znver5.exe", StringComparison.OrdinalIgnoreCase)
                 || string.Equals(n, "vodka.exe", StringComparison.OrdinalIgnoreCase)) return true;
             // garuda.exe is the LARP engine only as Garuda's own build (garuda_engine\bin, or its version info says so):
             // the old, retired engine of that name is not.
@@ -235,7 +427,11 @@ namespace GarudaLauncher
         public static string CacheDir(string runner = null)
         {
             if (string.IsNullOrEmpty(runner) || !File.Exists(runner)) runner = FindRunner(null);
-            if (runner != null) return Path.Combine(Path.GetDirectoryName(Path.GetDirectoryName(runner)), "cache");
+            if (runner != null)
+            {
+                if (IsLarpEngine(runner)) return AutoDetectLarpCacheDir(runner);
+                return Path.Combine(Path.GetDirectoryName(Path.GetDirectoryName(runner)), "cache");
+            }
             return Path.Combine(Paths.GarudaAppData, "garuda_engine_cache");
         }
 
@@ -422,7 +618,7 @@ namespace GarudaLauncher
             return false;
         }
 
-        static bool IsNvidia()
+        internal static bool IsNvidia()
         {
             foreach (string n in GpuNames()) if (n.ToUpperInvariant().Contains("NVIDIA")) return true;
             return false;
@@ -628,7 +824,7 @@ namespace GarudaLauncher
         {
             cfg.NormalizeState();
             var e = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-            string cache = CacheDir(cfg.RunnerPath);
+            string cache = CoreServices.GetCacheDir(cfg);
 
             e["LARP_GAME_DIR"] = cfg.GameDir ?? "";
             e["LARP_CACHE_DIR"] = cache;
@@ -861,6 +1057,16 @@ namespace GarudaLauncher
                 if (kv.Key.StartsWith("LARP_", StringComparison.OrdinalIgnoreCase) || kv.Key.StartsWith("MIMALLOC_", StringComparison.OrdinalIgnoreCase))
                     e[kv.Key] = kv.Value;
             }
+            if (!preload && !e.ContainsKey("LARP_MODS_DIR"))
+            {
+                string music = CoreServices.BundledMusicFolder(cfg);
+                if (music != null)
+                {
+                    e["LARP_MODS_DIR"] = music;
+                    foreach (var mkv in CoreServices.BundledMusicEnv(cfg))
+                        e[mkv.Key] = mkv.Value;
+                }
+            }
             return e;
         }
 
@@ -1016,9 +1222,13 @@ namespace GarudaLauncher
         {
             try
             {
-                if (!AmerBackend.IsAmer(runner)) return;
-                string cache = AmerBackend.CacheDir(runner);
-                if (!Directory.Exists(cache)) return;
+                string cache = runner;
+                if (!string.IsNullOrEmpty(runner) && runner.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+                {
+                    if (!AmerBackend.IsAmer(runner)) return;
+                    cache = AmerBackend.CacheDir(runner);
+                }
+                if (string.IsNullOrEmpty(cache) || !Directory.Exists(cache)) return;
                 var t = new System.Threading.Thread(delegate() { try { Run(cache, 6); } catch { } });
                 t.IsBackground = true;
                 t.Priority = System.Threading.ThreadPriority.BelowNormal;

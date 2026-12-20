@@ -14,7 +14,7 @@ Garuda Launcher runs **garuda.exe**, a GPL-3.0 Windows compatibility engine base
 
 **-win64.zip** is the Windows package used for both installation and automatic updates. It contains the launcher, Windows x64 engine, artwork, optional mods and the Indonesian subtitle pack.
 
-1. For a new installation, download **Garuda-Launcher-0.0.6-win64.zip** from [GitHub Releases](https://github.com/hmei7-id/garuda-launcher/releases/latest). Extract it to a writable folder on an SSD, such as **D:\Garuda-Launcher**.
+1. For a new installation, download **Garuda-Launcher-0.0.7-win64.zip** from [GitHub Releases](https://github.com/hmei7-id/garuda-launcher/releases/latest). Extract it to a writable folder on an SSD, such as **D:\Garuda-Launcher**.
 2. Start **Garuda-Launcher.exe**. If the game is not found automatically, open **Settings → Game & Paths** and select the folder containing **game_scarlett_master.exe**.
 3. On the first run, **Auto Setting** checks your hardware and applies the recommended profile. On later runs, apply a new profile manually from the same tab.
 4. Open **Runtimes** to install the components your chosen upscaler or Frame Generation mode needs. Follow each package's progress. If an install fails, open **Console** for details or choose **Retry**.
@@ -49,15 +49,41 @@ Garuda Launcher runs **garuda.exe**, a GPL-3.0 Windows compatibility engine base
 
 The previous RTX 3060 8 GB benchmark averaged **27.2–29.4 base FPS** in the first Series S test with the settings above, **20.9–23.2** with Ray Reconstruction and **16.9–19.2** with PS5 Pro. The route used an i7-12700F, 32 GB of RAM and a 1080p display. See the [Indonesian benchmark tables](#hasil-uji-performa-rtx-3060-8-gb) for individual runs and frame times.
 
+### Music Apps
+
+In **Mods → Music Apps**, choose **All (Spotify + Apple + YT Music)** (default on new installs), **Spotify**, **Apple Music**, **YouTube Music**, or **Off**. When **All** is selected, all three apps appear together on the 3D in-game phone and share a single **F8** picker menu (**Garuda Music Hub**) so they never collide with each other. You can also select which service owns the in-car custom radio station under **Car Radio Station (Combined Mode)**.
+
+- **3D In-Game Phone**: Spotify, Apple Music, and YT Music each register their own tile on the phone home grid.
+- **Unified F8 Menu (Zero F8 Collision)**: With the phone closed, press **F8** to open the 3-player **Garuda Music Hub** (`1. Spotify`, `2. Apple Music`, `3. YouTube Music`), or jump directly using **Ctrl+F1** (Spotify), **Ctrl+F2** / **L1 + R1 + D-pad Up** (Apple Music), or **Ctrl+F3** (YouTube Music).
+- **Spotify**: Open Spotify for Windows and sign in. Dismiss the sign-in guide with **F1** or **R3** (freeing `F6`).
+- **Apple Music**: Open Apple Music for Windows, set its interface to English, expand the sidebar, and sign in.
+- **YouTube Music**: Open [Pear Desktop](https://github.com/pear-devs/pear-desktop/releases) (YouTube Music desktop app) and play/queue a track.
+
+Credits go to [LimPack's Spotify App Mod](https://github.com/LimPack1/Spotify-app-mod-GTVI), [maddenaims' Apple Music VI](https://github.com/maddenaims/Apple-Music-VI), YouTube Music for Darner (`1.1.2`), [letilav0's VISE](https://github.com/letilav0/VISE), c4k3ss' `vi_radio`, and [0x000NULL's ViceHook](https://github.com/0x000NULL/vicehook).
+
+### Cache Folder (SSD Required), Engine Switcher (Garuda / LARP) & Fast Incremental Shader Precompile
+
+- **Engine Selector (Garuda Engine vs LARP More Better)**: Switch between the bundled **Garuda Engine (`garuda.exe`)** and **LARP More Better (`larp.exe`)** directly from **Home** or **Settings → Game & Paths** (includes one-click SHA-256-verified installation of LARP More Better `v0.7.0-hotfix2` from [git.gtahub.st/larp-more-better](https://git.gtahub.st/larp-more-better/larp-more-better/releases), or browsing any existing `larp.exe`). Each engine automatically detects and keeps its own shader cache separate so Garuda and LARP caches never collide.
+
+- **Custom Cache Folder & HDD→SSD Detection**: Open **Settings → Game & Paths → Shader Cache Folder** to choose any folder for `garuda_engine/cache`. The launcher detects HDD vs SSD (NVMe/SATA) automatically without admin rights, alerts you on **Home** and **Auto Setting** if your cache is on an HDD, and offers one-click switching to an SSD.
+- **Auto CPU Detection & Incremental Precompile**: Clicking **Prepare Shaders** automatically detects your CPU cores/threads, RAM, and GPU vendor to choose the fastest safe `--jobs` worker count, checks which shaders are already compiled on disk, **compiles only the missing shaders**, and shows a live animated loading card with progress percentage and cached vs newly compiled counts.
+- **Changing Resolution Does Not Require Recompiling Shaders**: Shader translations (`cache/shaders/`) do not depend on output resolution or upscaler scale, so switching between 720p, 1080p, 1440p, or 4K does not recompile shaders.
+
 ### Updates and data
 
 The launcher checks [GitHub Releases](https://github.com/hmei7-id/garuda-launcher/releases/latest) when it opens. An available update appears on **Home**. The updater downloads **-win64.zip**, verifies the signature and package hash, and replaces only files that need updating. The launcher shows the changelog once on restart. Open **Tools & Saves → Launcher Update** to check manually, manage update preferences or roll back.
 
-Follow update progress on **Home** or **Tools & Saves**. The bar shows the download percentage when the server reports a total size. The launcher then verifies and installs the package before restarting.
+#### Tutorial: Updating from v0.0.3 – v0.0.6 to v0.0.7 WITHOUT recompiling shaders
 
-1. **Automatic update.** With the game closed, open the existing **Garuda-Launcher.exe**. If automatic installation is off, open **Home → Check for Updates** or **Tools & Saves → Launcher Update → Update Now**.
-2. **Manual installation.** Download **-win64.zip** and extract the entire package into a separate writable folder. Use the built-in update on existing installations to retain the shader cache and mod settings in the existing folder.
-3. Open **Garuda-Launcher.exe** from the extracted folder and check the installed version under **Tools & Saves → Launcher Update**.
+Your shader cache from **v0.0.3 through v0.0.6** is **100% compatible** with **v0.0.7** (`garuda.exe`, `garuda-adl.exe`, `garuda-generic.exe`, and `shader-replace/` are byte-for-byte identical, and `garuda_engine/cache/` is never included in the release ZIP).
+
+1. **Automatic update (Recommended):** Close the game, open your existing **Garuda-Launcher.exe**, and click **Home → Check for Updates** (or **Tools & Saves → Launcher Update → Update Now**). Your `garuda_engine/cache/`, CPU engine build, saves, and settings stay intact with **0 shader recompile**.
+2. **Manual overwrite (`Garuda-Launcher-0.0.7-win64.zip` over v0.0.3):**
+   - Close both the game and **Garuda-Launcher.exe**.
+   - **Do NOT delete** `Garuda-Launcher\garuda_engine\cache`.
+   - Extract `Garuda-Launcher-0.0.7-win64.zip` over your existing `Garuda-Launcher` folder and choose **Replace all** when prompted.
+   - Start **Garuda-Launcher.exe**. If you previously installed the Alder Lake+ CPU build (`garuda-adl.exe`) in Auto Setting, verify it in **Auto Setting** so the exact warm pipeline manifest is reused.
+3. **Moving an existing cache from HDD to SSD without recompiling:** First **copy** your existing `garuda_engine\cache` folder onto your SSD (e.g. `F:\GarudaCache`), then select that SSD folder in **Settings → Game & Paths → Choose Cache Folder**. All compiled shaders are immediately detected and reused.
 
 | Data | Location |
 |---|---|
@@ -215,7 +241,7 @@ garuda_release/
 
 **-win64.zip** adalah paket Windows untuk instalasi baru dan update otomatis. Isinya meliputi launcher, engine Windows x64, aset tampilan, mod opsional, dan subtitle Indonesia.
 
-1. Untuk instalasi baru, unduh **`Garuda-Launcher-0.0.6-win64.zip`** dari [GitHub Releases](https://github.com/hmei7-id/garuda-launcher/releases/latest) dan ekstrak ke SSD, misalnya `D:\Garuda-Launcher`.
+1. Untuk instalasi baru, unduh **`Garuda-Launcher-0.0.7-win64.zip`** dari [GitHub Releases](https://github.com/hmei7-id/garuda-launcher/releases/latest) dan ekstrak ke SSD, misalnya `D:\Garuda-Launcher`.
    Hindari `C:\Program Files` (folder itu tidak bisa ditulisi tanpa admin).
 2. Pastikan game Anda (folder yang berisi `game_scarlett_master.exe`) sudah ada di PC.
 3. Jalankan **`Garuda-Launcher.exe`**.
@@ -349,6 +375,38 @@ Mod hanya untuk mode cerita offline.
 
 Mod lain (`.dll` / `.asi`) bisa dipasang dari tab **Mod** di launcher.
 
+### Aplikasi Musik (Gabungan Spotify + Apple Music + YouTube Music)
+
+Pilih **Mod → Aplikasi Musik → Semua (Spotify + Apple + YT Music)** (default pada instalasi baru), **Spotify**, **Apple Music**, **YouTube Music**, atau **Mati**. Pada mode **Semua**, ketiga aplikasi hadir bersamaan di layar ponsel 3D dalam game dan memakai satu menu pemilih **F8** (**Garuda Music Hub**) agar tidak saling tabrakan. Pilih layanan yang memakai slot radio mobil di **Stasiun Radio Mobil (Mode Gabungan)**.
+
+- **Ponsel 3D dalam Game**: Spotify, Apple Music, dan YT Music masing-masing memiliki ikon sendiri di menu ponsel.
+- **Menu F8 Gabungan (Bebas Tabrakan)**: Saat ponsel disimpan, tekan **F8** untuk membuka **Garuda Music Hub** dengan 3 pilihan (`1. Spotify`, `2. Apple Music`, `3. YouTube Music`), atau buka langsung lewat **Ctrl+F1** (Spotify), **Ctrl+F2** / **L1 + R1 + D-pad Atas** (Apple Music), atau **Ctrl+F3** (YouTube Music).
+- **Spotify**: Buka Spotify untuk Windows dan masuk ke akun. Tutup panduan masuk dengan **F1** atau **R3** (tidak bentrok dengan `F6`).
+- **Apple Music**: Buka Apple Music untuk Windows, gunakan bahasa Inggris, tampilkan sidebar, lalu masuk ke akun.
+- **YouTube Music**: Buka [Pear Desktop](https://github.com/pear-devs/pear-desktop/releases) (aplikasi desktop YouTube Music) dan pilih lagu/playlist.
+
+Mod ini berasal dari [Spotify App Mod oleh LimPack](https://github.com/LimPack1/Spotify-app-mod-GTVI), [Apple Music VI oleh maddenaims](https://github.com/maddenaims/Apple-Music-VI), YouTube Music for Darner (`1.1.2`), [VISE oleh letilav0](https://github.com/letilav0/VISE), `vi_radio` oleh c4k3ss, dan [ViceHook oleh 0x000NULL](https://github.com/0x000NULL/vicehook).
+
+### Pemilih Engine (Garuda / LARP), Folder Cache (Wajib SSD), Precompile Otomatis CPU & Tutorial Update v0.0.3 → v0.0.7 Tanpa Recompile Ulang
+
+- **Pemilih Engine (Garuda Engine vs LARP More Better)**: Pilih langsung antara **Garuda Engine (`garuda.exe`)** atau **LARP More Better (`larp.exe`)** dari **Beranda** atau **Pengaturan → Game & Path** (dilengkapi unduh & pasang satu klik terverifikasi SHA-256 dari [git.gtahub.st/larp-more-better](https://git.gtahub.st/larp-more-better/larp-more-better/releases), atau pilih `larp.exe` yang sudah ada). Tiap engine otomatis mendeteksi dan memisahkan cache shadernya sendiri agar cache Garuda dan LARP tidak tercampur.
+
+- **Pilih Folder Cache & Deteksi HDD→SSD**: Buka **Pengaturan → Game & Path → Folder Cache Shader**. Launcher mendeteksi HDD vs SSD (NVMe/SATA) otomatis tanpa hak admin; jika berada di HDD akan muncul peringatan jelas di **Beranda** dan **Auto Setting** disertai tombol satu klik untuk pindah ke SSD.
+- **Auto Deteksi CPU & Precompile Inkremental**: Klik **Prepare Shaders** untuk mendeteksi jumlah core/thread CPU, RAM, dan GPU secara otomatis, memeriksa shader yang sudah dicompile, **hanya mengcompile shader yang belum ada**, dan menampilkan kartu loading/progres real-time.
+- **Ganti Resolusi Tidak Perlu Recompile Ulang Shader**: Cache shader (`cache/shaders/`) tidak bergantung pada resolusi layar atau skala upscaler, sehingga mengganti resolusi (720p/1080p/1440p/4K) tidak perlu recompile ulang.
+
+#### Tutorial Update dari v0.0.3 – v0.0.6 ke v0.0.7 TANPA Recompile Ulang Shader
+
+Cache shader dari **v0.0.3 hingga v0.0.6** **100% kompatibel** dengan **v0.0.7** karena file engine (`garuda.exe`, `garuda-adl.exe`, `garuda-generic.exe`) dan `shader-replace/` identik 100%, serta folder `garuda_engine/cache/` tidak pernah disertakan atau ditimpa oleh ZIP rilis.
+
+1. **Cara A — Update Otomatis (Disarankan):** Tutup game, buka **Garuda-Launcher.exe** lama (`v0.0.3`–`v0.0.6`), lalu klik **Beranda → Cek Update** (atau **Backup & Alat → Update Launcher → Update Sekarang**). Folder `garuda_engine/cache/`, build CPU engine, save, dan pengaturan tetap utuh (**0 shader recompile**).
+2. **Cara B — Timpa Manual (`Garuda-Launcher-0.0.7-win64.zip` ke v0.0.3):**
+   - Tutup game dan **Garuda-Launcher.exe** sepenuhnya.
+   - **JANGAN hapus** folder `Garuda-Launcher\garuda_engine\cache`.
+   - Ekstrak `Garuda-Launcher-0.0.7-win64.zip` menimpa langsung folder `Garuda-Launcher` lama dan pilih **Replace / Timpa semua file**.
+   - Buka **Garuda-Launcher.exe** yang baru. Jika sebelumnya di v0.0.3 Anda memakai build CPU **Alder Lake+** (`garuda-adl.exe`) lewat Auto Setting, cek **Auto Setting** agar build CPU yang sama tetap terpakai.
+3. **Pindah Cache Lama dari HDD ke SSD Tanpa Recompile:** **Salin (copy)** dulu folder `garuda_engine\cache` lama ke SSD (misalnya `F:\GarudaCache`), lalu pilih folder tersebut di **Pengaturan → Game & Path → Pilih Folder Cache**. Semua shader tercompile langsung terdeteksi dan dipakai ulang!
+
 ## Upscaler, Frame Generation, dan Runtimes
 
 Runtime vendor **tidak dibundel**. Halaman **Runtimes** mengunduhnya dari sumber resmi dan memeriksa SHA-256:
@@ -428,7 +486,7 @@ setting hanya dari rute dan save yang sama.
 ### Cara update dari EXE atau ZIP
 
 1. **Otomatis.** Tutup game dan buka **Garuda-Launcher.exe** yang sudah terpasang. Jika pemasangan otomatis dimatikan, pilih **Beranda → Cek Update** atau **Backup & Alat → Update Launcher → Update Sekarang**.
-2. **Pasang manual.** Unduh **-win64.zip** dan ekstrak seluruh paket ke folder terpisah yang bisa ditulisi. Gunakan updater bawaan untuk mempertahankan cache shader dan pengaturan mod di folder instalasi lama.
+2. **Update manual.** Tutup game dan launcher, lalu ekstrak **-win64.zip** ke folder `Garuda-Launcher` yang sudah ada. Biarkan `garuda_engine/cache` di tempatnya. Jika memakai build engine berbeda atau mod kustom, pakai updater bawaan untuk mempertahankan pilihan engine dan konfigurasi mod.
 3. Buka **Garuda-Launcher.exe** dari folder hasil ekstrak dan periksa versi di **Backup & Alat → Update Launcher**.
 
 ### Aset setiap rilis

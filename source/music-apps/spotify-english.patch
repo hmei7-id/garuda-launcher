@@ -1,0 +1,1526 @@
+﻿diff --git a/scripts/apple_music_tile.luau b/scripts/apple_music_tile.luau
+new file mode 100644
+index 0000000..b4dbe90
+--- /dev/null
++++ b/scripts/apple_music_tile.luau
+@@ -0,0 +1,48 @@
++-- Installed when the music apps share a single phone menu.
++local PHONE_CLOSE_DELAY = 0.3
++local tile = nil
++local icon = nil
++local retry_after = 0
++local elapsed = 0
++local opened = false
++local closed_for = 0
++
++local function set_open(value: boolean)
++    opened = value
++    closed_for = 0
++    vise.events.emit("garuda:apple-phone", { open = value })
++end
++
++vise.on_tick(function(dt: number)
++    local ui = vise.gameui
++    if type(ui) ~= "table" or not ui.available() or type(ui.phone) ~= "table" then return end
++    elapsed += dt
++    local phone = ui.phone
++    if tile == nil and elapsed >= retry_after then
++        retry_after = elapsed + 3
++        if icon == nil then
++            local key = ui.picture_load("apple_music/icon.png", "apple_music")
++            if key ~= false then icon = key end
++        end
++        if icon ~= nil then
++            local id = phone.app_add("garuda_apple_music", "Apple Music", icon)
++            if type(id) == "number" then
++                tile = id
++                vise.log("Apple Music tile registered in the shared phone menu")
++            end
++        end
++    end
++    if tile ~= nil and phone.app_poll(tile) == tile then set_open(true) end
++    if opened then
++        closed_for = if phone.is_open() then 0 else closed_for + dt
++        if closed_for > PHONE_CLOSE_DELAY then set_open(false) end
++    end
++end)
++
++vise.on_unload(function()
++    if opened then set_open(false) end
++    local ui = vise.gameui
++    if tile ~= nil and type(ui) == "table" and type(ui.phone) == "table" then
++        ui.phone.app_remove(tile)
++    end
++end)
+diff --git a/scripts/music_hub.luau b/scripts/music_hub.luau
+new file mode 100644
+index 0000000..9074b33
+--- /dev/null
++++ b/scripts/music_hub.luau
+@@ -0,0 +1,116 @@
++-- Garuda F8 Music Hub: single F8 menu to choose between Spotify, Apple Music,
++-- and YouTube Music without hotkey overlap. All three apps also remain directly
++-- available as tiles on the 3D in-game phone.
++
++local ITEMS = {
++    { id = "spotify", label = "1. Spotify",       sub = "Shortcut: Ctrl+F1", accent = { 0.11, 0.84, 0.38, 1.0 } },
++    { id = "apple",   label = "2. Apple Music",   sub = "Shortcut: Ctrl+F2", accent = { 0.98, 0.23, 0.42, 1.0 } },
++    { id = "ytmusic", label = "3. YouTube Music", sub = "Shortcut: Ctrl+F3", accent = { 1.00, 0.16, 0.16, 1.0 } },
++}
++
++local menu_open = false
++local active_app: string? = nil
++local selected = 1
++local opened_at = 0
++local clock = 0
++
++local function close_all_players()
++    vise.events.emit("garuda:music-close", { all = true })
++    vise.events.emit("garuda:apple-hud", { open = false })
++    active_app = nil
++end
++
++local function launch_player(id: string)
++    menu_open = false
++    close_all_players()
++    active_app = id
++    if id == "apple" then
++        vise.events.emit("garuda:apple-hud", { open = true })
++    else
++        vise.events.emit("garuda:music-open", { app = id })
++    end
++    vise.log("Garuda Music Hub: opened " .. id)
++end
++
++vise.on_tick(function(dt: number)
++    clock += dt
++    local gameui = vise.gameui
++    local phone = if type(gameui) == "table" and type(gameui.phone) == "table" then gameui.phone else nil
++    local phone_up = phone ~= nil and phone.is_open() == true
++
++    if vise.input.just_pressed("F8") then
++        if phone_up then return end
++        if menu_open then
++            menu_open = false
++        elseif active_app ~= nil then
++            close_all_players()
++        else
++            menu_open = true
++            opened_at = clock
++        end
++        return
++    end
++
++    if not menu_open then return end
++    if phone_up then
++        menu_open = false
++        return
++    end
++    if clock - opened_at < 0.12 then return end
++
++    if vise.input.just_pressed("ESCAPE") or vise.input.just_pressed("BACKSPACE") or vise.input.pad_just_pressed("B") then
++        menu_open = false
++        return
++    end
++    if vise.input.just_pressed("UP") or vise.input.pad_just_pressed("DPAD_UP") then
++        selected = if selected <= 1 then #ITEMS else selected - 1
++    elseif vise.input.just_pressed("DOWN") or vise.input.pad_just_pressed("DPAD_DOWN") then
++        selected = if selected >= #ITEMS then 1 else selected + 1
++    elseif vise.input.just_pressed("1") then
++        launch_player("spotify")
++    elseif vise.input.just_pressed("2") then
++        launch_player("apple")
++    elseif vise.input.just_pressed("3") then
++        launch_player("ytmusic")
++    elseif vise.input.just_pressed("ENTER") or vise.input.just_pressed("SPACE") or vise.input.pad_just_pressed("A") then
++        launch_player(ITEMS[selected].id)
++    end
++end)
++
++vise.ui.on_hud(function()
++    if not menu_open then return end
++    local vw, vh = vise.ui.viewport_size()
++    if vw <= 0 or vh <= 0 then return end
++
++    local w = math.max(340, math.min(440, vw * 0.24))
++    local row_h = 56
++    local header_h = 54
++    local footer_h = 34
++    local h = header_h + (#ITEMS * (row_h + 8)) + footer_h + 18
++    local x = (vw - w) * 0.5
++    local y = (vh - h) * 0.5
++
++    vise.ui.draw_rect_filled(x, y, w, h, 0.05, 0.06, 0.09, 0.94, 16)
++    vise.ui.draw_rect(x, y, w, h, 0.85, 0.16, 0.26, 0.65, 16, 1.5)
++    vise.ui.draw_text("Garuda Music Hub", x + 18, y + 14, 1, 1, 1, 1, 20)
++    vise.ui.draw_text("Choose Player (F8)", x + 18, y + 36, 0.65, 0.72, 0.82, 1, 13)
++
++    local cy = y + header_h + 6
++    for i, item in ipairs(ITEMS) do
++        local is_sel = (i == selected)
++        local bg_a = if is_sel then 0.24 else 0.09
++        local a = item.accent
++        vise.ui.draw_rect_filled(x + 14, cy, w - 28, row_h, a[1], a[2], a[3], bg_a, 10)
++        if is_sel then
++            vise.ui.draw_rect(x + 14, cy, w - 28, row_h, a[1], a[2], a[3], 0.95, 10, 1.5)
++        end
++        vise.ui.draw_rect_filled(x + 14, cy + 8, 4, row_h - 16, a[1], a[2], a[3], 1.0, 2)
++        vise.ui.draw_text(item.label, x + 28, cy + 10, 1, 1, 1, 1, 17)
++        vise.ui.draw_text(item.sub, x + 28, cy + 32, 0.72, 0.78, 0.86, 1, 12)
++        cy += row_h + 8
++    end
++
++    vise.ui.draw_text("Up/Down or 1-3: Select   Enter/A: Open   F8/Esc: Close", x + 18, y + h - footer_h + 8, 0.60, 0.66, 0.76, 1, 12)
++end)
++
++vise.log("Garuda Music Hub ready (F8 chooses Spotify / Apple Music / YouTube Music).")
+diff --git a/scripts/spotify_phone.luau b/scripts/spotify_phone.luau
+index 27fbf30..11015e4 100644
+--- a/scripts/spotify_phone.luau
++++ b/scripts/spotify_phone.luau
+@@ -7,12 +7,21 @@
+ -- Needs enable_overlay = true in vise.ini.
+ --
+ -- Controls: D-pad left/right = buttons, up/down = volume (player) or list,
+--- A / Enter = select, B / Backspace = back. F8 opens the app anywhere.
++-- A / Enter = select, B / Backspace = back. Ctrl+F1 opens the radio player.
+ 
+-local PhoneApp = require("phone_app")
+-local GameUI = require("game_ui")
+ 
+-local HOTKEY = "F8"
++local HOTKEY = "F1"
++local DISMISS_GUIDE = "F1"
++local pending_hub_cmd: string? = nil
++vise.events.on("garuda:music-open", function(p: any)
++    if type(p) == "table" then
++        if p.app == "spotify" then pending_hub_cmd = "open"
++        else pending_hub_cmd = "close" end
++    end
++end)
++vise.events.on("garuda:music-close", function(_: any)
++    pending_hub_cmd = "close"
++end)
+ -- State is read locally by the .asi (Windows media controls, < 1 ms, no
+ -- network), so polling only while the app is open costs next to nothing.
+ local POLL_SECONDS = 1.5
+@@ -22,7 +31,7 @@ local LOGO = DIR .. "icon.png"
+ -- Weather app's), which the app then covers. The game then knows an app is open:
+ -- B goes back to the home natively and the home's buttons stay with the app.
+ -- 0 = the old overlay tile (no native page).
+-local NATIVE_PAGE_APP = 0x5E18DE2B -- Météo
++local NATIVE_PAGE_APP = 0x5E18DE2B -- Weather
+ 
+ -- Colours are built once: nothing is allocated per frame.
+ local GREEN = { 0.12, 0.84, 0.38, 1 }
+@@ -48,6 +57,8 @@ local st: any = { logged_in = false, spotify = true, playing = false, title = ""
+ local st_at = 0.0 -- clock when st arrived, to move the progress bar between polls
+ local clock = 0.0
+ local visible = false
++local phone_view = false
++local guide_dismissed = false
+ local native_page = false -- shown over a real app page opened from the tile
+ local screen = "player" -- player | library | tracks | login
+ local focus = 3 -- player buttons: 1 shuffle, 2 prev, 3 play, 4 next, 5 library
+@@ -64,7 +75,7 @@ local poll_left = 0.0
+ local loading = false
+ 
+ -- search: typed on the keyboard, or with the on-screen keyboard on a gamepad
+-local SEARCH_ROW = { name = "Rechercher", sub = "Un titre, un artiste", search = true }
++local SEARCH_ROW = { name = "Search", sub = "Track or artist", search = true }
+ local KEYS = {
+     { "a", "b", "c", "d", "e", "f", "g", "h", "i", "j" },
+     { "k", "l", "m", "n", "o", "p", "q", "r", "s", "t" },
+@@ -90,6 +101,81 @@ end
+ 
+ -- ---------------------------------------------------------------- draw helpers --
+ 
++-- Where the drawing goes: VISE's overlay (the app opened with the hotkey), or `rec`, the list
++-- of shapes the .asi turns into the picture on the 3D phone. Only official VISE functions are
++-- used in this script; the 3D phone and the keys kept from the game are the .asi's (src/phone).
++local rec: { string }? = nil
++-- Fonts on the 3D phone: the .asi draws them (Segoe UI) and gives each letter's width, in
++-- 1/10000 of the font size. These ids never meet VISE's own.
++local PHONE_W, PHONE_H = 512, 1024
++local PHONE_FONTS: any = { title = 9001, body = 9002, row = 9003, small = 9004, smallb = 9005 }
++local FONT_INFO: { [number]: { size: number, bold: boolean } } = {
++    [9001] = { size = 44, bold = true },
++    [9002] = { size = 30, bold = false },
++    [9003] = { size = 28, bold = true },
++    [9004] = { size = 24, bold = false },
++    [9005] = { size = 22, bold = true },
++}
++local letter_widths: { [boolean]: { [number]: number } } = { [true] = {}, [false] = {} }
++
++-- Width of a text. VISE's sandbox has no utf8 library: the letters are decoded by hand.
++local function measure(s: string, f: number?): number
++    local info = if f ~= nil then FONT_INFO[f] else nil
++    if info == nil then
++        return (vise.ui.measure_text(s, f))
++    end
++    local widths = letter_widths[info.bold]
++    local sum, i, n = 0, 1, #s
++    while i <= n do
++        local b = string.byte(s, i)
++        local code, len = b, 1
++        if b >= 0xF0 then
++            code, len = b - 0xF0, 4
++        elseif b >= 0xE0 then
++            code, len = b - 0xE0, 3
++        elseif b >= 0xC0 then
++            code, len = b - 0xC0, 2
++        end
++        for k = 1, len - 1 do
++            code = code * 64 + (string.byte(s, i + k) or 0x80) % 64
++        end
++        sum += widths[code] or 5000
++        i += len
++    end
++    return sum * info.size / 10000
++end
++
++local hex_of: { [any]: string } = {} -- the colours are the constant tables above
++local function hex4(r: number, g: number, b: number, a: number): string
++    return string.format("%02x%02x%02x%02x", math.floor(r * 255 + 0.5), math.floor(g * 255 + 0.5),
++        math.floor(b * 255 + 0.5), math.floor(a * 255 + 0.5))
++end
++local function hex(c: { number }): string
++    local h = hex_of[c]
++    if h == nil then
++        h = hex4(c[1], c[2], c[3], c[4])
++        hex_of[c] = h
++    end
++    return h
++end
++
++local function outline(x: number, y: number, w: number, h: number, r: number, g: number, b: number, a: number,
++    round: number, thick: number)
++    if rec ~= nil then
++        table.insert(rec, string.format("o %.1f %.1f %.1f %.1f %s %.1f %.1f", x, y, w, h, hex4(r, g, b, a), round, thick))
++    else
++        vise.ui.draw_rect_outline(x, y, w, h, r, g, b, a, round, thick)
++    end
++end
++
++local function image(file: string, x: number, y: number, w: number, h: number, a: number): boolean
++    if rec ~= nil then
++        table.insert(rec, string.format("i %.1f %.1f %.1f %.1f %.2f %s", x, y, w, h, a, file))
++        return true
++    end
++    return vise.ui.draw_image(file, x, y, w, h, 1, 1, 1, a)
++end
++
+ -- Fonts for the current phone size, loaded once per size (a missing font file
+ -- is retried every 2 s, not every frame). nil = the overlay's default font.
+ local F: any = {}
+@@ -99,6 +185,11 @@ local fit_cache: { [string]: { [number]: string } } = {}
+ local fit_count = 0
+ 
+ local function fonts_for(H: number)
++    if rec ~= nil then
++        F = PHONE_FONTS
++        fonts_h = -1
++        return F
++    end
+     local ok = F.title ~= nil and F.body ~= nil and F.row ~= nil and F.small ~= nil and F.smallb ~= nil
+     if H == fonts_h and (ok or clock < fonts_retry) then
+         return F
+@@ -121,19 +212,35 @@ local function fonts_for(H: number)
+ end
+ 
+ local function rect(x: number, y: number, w: number, h: number, c: { number }, r: number?)
++    if rec ~= nil then
++        if w > 0 and h > 0 then
++            table.insert(rec, string.format("r %.1f %.1f %.1f %.1f %s %.1f", x, y, w, h, hex(c), r or 0))
++        end
++        return
++    end
+     vise.ui.draw_rect(x, y, w, h, c[1], c[2], c[3], c[4], r)
+ end
+ 
+ local function line(x1: number, y1: number, x2: number, y2: number, c: { number }, t: number?)
++    if rec ~= nil then
++        table.insert(rec, string.format("l %.1f %.1f %.1f %.1f %s %.1f", x1, y1, x2, y2, hex(c), t or 1))
++        return
++    end
+     vise.ui.draw_line(x1, y1, x2, y2, c[1], c[2], c[3], c[4], t)
+ end
+ 
+ -- align: 0 left, 1 centre, 2 right
+ local function text(x: number, y: number, s: string, c: { number }, f: number?, align: number?)
+     if align == 1 or align == 2 then
+-        local w = vise.ui.measure_text(s, f)
++        local w = measure(s, f)
+         x -= if align == 1 then w / 2 else w
+     end
++    if rec ~= nil then
++        local info = FONT_INFO[f or 9004] or FONT_INFO[9004]
++        table.insert(rec, string.format("t %.1f %.1f %d %d %s ", x, y, info.size, if info.bold then 1 else 0, hex(c))
++            .. (string.gsub(s, "%c", " ")))
++        return
++    end
+     vise.ui.draw_text(x, y, s, c[1], c[2], c[3], c[4], f)
+ end
+ 
+@@ -156,7 +263,7 @@ local function fit(s: any, f: number?, maxw: number): string
+         fit_count += 1
+     end
+     local out = t
+-    if vise.ui.measure_text(t, f) > maxw then
++    if measure(t, f) > maxw then
+         local n = #t
+         out = ""
+         while n > 1 do
+@@ -165,7 +272,7 @@ local function fit(s: any, f: number?, maxw: number): string
+                 n -= 1
+             end
+             local cand = string.sub(t, 1, n) .. "..."
+-            if vise.ui.measure_text(cand, f) <= maxw then
++            if measure(cand, f) <= maxw then
+                 out = cand
+                 break
+             end
+@@ -242,23 +349,23 @@ local function draw_player(X: number, Y: number, W: number, H: number)
+     -- top bar
+     line(X + pad, Y + 16, X + pad + 7, Y + 23, WHITE, 2)
+     line(X + pad + 7, Y + 23, X + pad + 14, Y + 16, WHITE, 2)
+-    text(X + W / 2, Y + 8, "LECTURE EN COURS", GREY, f_smallb, 1)
+-    text(X + W / 2, Y + 8 + H * 0.03, if st.routed then "Son du jeu" else "Aucun son", WHITE, f_small, 1)
++    text(X + W / 2, Y + 8, "NOW PLAYING", GREY, f_smallb, 1)
++    text(X + W / 2, Y + 8 + H * 0.03, if st.routed then "In-game audio" else "No audio", WHITE, f_small, 1)
+ 
+     -- cover
+     local cs = math.min(W - 2 * pad, H * 0.50)
+     local cx0, cy0 = X + (W - cs) / 2, Y + H * 0.10
+-    if st.cover == "" or not vise.ui.draw_image(st.cover, cx0, cy0, cs, cs, 1, 1, 1, 1) then
++    if st.cover == "" or not image(st.cover, cx0, cy0, cs, cs, 1) then
+         rect(cx0, cy0, cs, cs, CARD, 6)
+-        vise.ui.draw_image(LOGO, cx0 + cs * 0.32, cy0 + cs * 0.32, cs * 0.36, cs * 0.36, 1, 1, 1, 0.9)
++        image(LOGO, cx0 + cs * 0.32, cy0 + cs * 0.32, cs * 0.36, cs * 0.36, 0.9)
+     end
+ 
+     -- title, artist
+     local tx, tw = X + pad, W - 2 * pad
+     local ty = cy0 + cs + H * 0.03
+-    local title = if not st.spotify then "Lance Spotify sur ton PC"
++    local title = if not st.spotify then "Open Spotify on your PC"
+         elseif st.title ~= "" then st.title
+-        else "Rien en lecture"
++        else "Nothing playing"
+     text(tx, ty, fit(title, f_title, tw), WHITE, f_title)
+     text(tx, ty + H * 0.052, fit(st.artist, f_body, tw), GREY, f_body)
+ 
+@@ -267,6 +374,7 @@ local function draw_player(X: number, Y: number, W: number, H: number)
+     local pos = st.progress_ms + (if st.playing then (clock - st_at) * 1000 else 0)
+     local dur = st.duration_ms
+     local frac = if dur > 0 then math.clamp(pos / dur, 0, 1) else 0
++    frac = math.floor(frac * tw + 0.5) / tw -- whole pixels: the picture changes about once a second
+     rect(tx, py, tw, 4, DIM, 2)
+     rect(tx, py, tw * frac, 4, WHITE, 2)
+     rect(tx + tw * frac - 6, py - 4, 12, 12, WHITE, 6)
+@@ -294,7 +402,7 @@ local function draw_player(X: number, Y: number, W: number, H: number)
+     icon_library(x5, cy, s * 0.9, WHITE)
+     local fx = tx + tw * BUTTON_X[focus]
+     local fr = if focus == 3 then R + 5 else s * 0.95
+-    vise.ui.draw_rect_outline(fx - fr, cy - fr, 2 * fr, 2 * fr, GREEN[1], GREEN[2], GREEN[3], 1, fr, 2)
++    outline(fx - fr, cy - fr, 2 * fr, 2 * fr, GREEN[1], GREEN[2], GREEN[3], 1, fr, 2)
+ 
+     -- volume, shown for a moment after a change
+     if vol_left > 0 and st.volume >= 0 then
+@@ -309,11 +417,11 @@ local function draw_player(X: number, Y: number, W: number, H: number)
+     local by = Y + H - H * 0.055
+     if st.routed then
+         rect(tx, by + 4, 8, 8, GREEN, 4)
+-        text(tx + 14, by, "Son dans tes écouteurs / la radio", GREEN, f_small)
++        text(tx + 14, by, "Playing through earbuds or radio", GREEN, f_small)
+     elseif st.radio_mod then
+-        text(tx, by, fit("Mets tes écouteurs : radio > Spotify", f_small, tw), GREY, f_small)
++        text(tx, by, fit("Tune the radio or earbuds to Spotify", f_small, tw), GREY, f_small)
+     else
+-        text(tx, by, fit("vi_radio.asi manquant", f_small, tw), GREY, f_small)
++        text(tx, by, fit("Spotify radio is unavailable", f_small, tw), GREY, f_small)
+     end
+ end
+ 
+@@ -342,7 +450,7 @@ local function draw_list(X: number, Y: number, W: number, H: number, heading: st
+             if it.search then -- magnifier
+                 rect(X + pad, y + 4, th, th, CARD, 3)
+                 local r = th * 0.22
+-                vise.ui.draw_rect_outline(X + pad + th * 0.42 - r, y + 4 + th * 0.42 - r, 2 * r, 2 * r,
++                outline(X + pad + th * 0.42 - r, y + 4 + th * 0.42 - r, 2 * r, 2 * r,
+                     1, 1, 1, 1, r, 2)
+                 line(X + pad + th * 0.42 + r * 0.7, y + 4 + th * 0.42 + r * 0.7, X + pad + th * 0.76, y + 4 + th * 0.76, WHITE, 2.5)
+             elseif it.uri == "liked" then
+@@ -350,14 +458,14 @@ local function draw_list(X: number, Y: number, W: number, H: number, heading: st
+                 text(X + pad + th / 2, y + 4 + th * 0.22, "<3", WHITE, f_row, 1)
+             else
+                 rect(X + pad, y + 4, th, th, CARD, 3)
+-                vise.ui.draw_image(LOGO, X + pad + th * 0.25, y + 4 + th * 0.25, th * 0.5, th * 0.5, 1, 1, 1, 0.6)
++                image(LOGO, X + pad + th * 0.25, y + 4 + th * 0.25, th * 0.5, th * 0.5, 0.6)
+             end
+         elseif it.play_all then
+             rect(X + pad, y + 4, th, th, GREEN, th / 2)
+             icon_play(X + pad + th / 2 + 2, y + 4 + th / 2, th * 0.45, BLACK)
+         elseif kind == "results" then
+             rect(X + pad, y + 4, th, th, CARD, 3)
+-            vise.ui.draw_image(LOGO, X + pad + th * 0.25, y + 4 + th * 0.25, th * 0.5, th * 0.5, 1, 1, 1, 0.6)
++            image(LOGO, X + pad + th * 0.25, y + 4 + th * 0.25, th * 0.5, th * 0.5, 0.6)
+         else
+             text(X + pad + th / 2, y + rh * 0.28, tostring(i - 1), GREY, f_sub, 1)
+         end
+@@ -369,21 +477,21 @@ local function draw_list(X: number, Y: number, W: number, H: number, heading: st
+         end
+     end
+     if #items == 0 then
+-        text(X + W / 2, top + 20, if loading then "Chargement..." else "Rien ici", GREY, f_sub, 1)
++        text(X + W / 2, top + 20, if loading then "Loading..." else "Nothing here", GREY, f_sub, 1)
+     end
+ end
+ 
+ local function draw_search(X: number, Y: number, W: number, H: number)
+     local pad = W * 0.06
+-    text(X + pad, Y + 14, "Rechercher", WHITE, F.title)
++    text(X + pad, Y + 14, "Search", WHITE, F.title)
+ 
+     -- the text field
+     local fy, fh = Y + H * 0.12, H * 0.075
+     rect(X + pad, fy, W - 2 * pad, fh, WHITE, 5)
+-    local shown = if query == "" then "Titre, artiste..." else fit(query, F.body, W - 2 * pad - 24)
++    local shown = if query == "" then "Track, artist..." else fit(query, F.body, W - 2 * pad - 24)
+     text(X + pad + 10, fy + fh * 0.2, shown, if query == "" then GREY else BLACK, F.body)
+     if query ~= "" and clock % 1 < 0.5 then -- blinking caret
+-        local cw = vise.ui.measure_text(shown, F.body)
++        local cw = measure(shown, F.body)
+         rect(X + pad + 12 + cw, fy + fh * 0.2, 2, fh * 0.6, BLACK)
+     end
+ 
+@@ -402,26 +510,26 @@ local function draw_search(X: number, Y: number, W: number, H: number)
+             local col = if k == "OK" or sel then BLACK else WHITE
+             text(x + w / 2, y + kh * 0.22, k, col, F.small, 1)
+             if sel and k == "OK" then
+-                vise.ui.draw_rect_outline(x + 1, y + 1, w - 2, kh - 2, 1, 1, 1, 1, 4, 2)
++                outline(x + 1, y + 1, w - 2, kh - 2, 1, 1, 1, 1, 4, 2)
+             end
+         end
+     end
+     local hy = top + #KEYS * kh + 8
+-    text(X + W / 2, hy, "A taper  X effacer  Y chercher  B retour", GREY, F.small, 1)
++    text(X + W / 2, hy, "A Type   X Delete   Y Search   B Back", GREY, F.small, 1)
+ end
+ 
+ local function draw_login(X: number, Y: number, W: number, H: number)
+     local f_title, f_body = F.title, F.small
+     local s = W * 0.38
+-    vise.ui.draw_image(LOGO, X + (W - s) / 2, Y + H * 0.12, s, s, 1, 1, 1, 1)
+-    text(X + W / 2, Y + H * 0.12 + s + 20, "Ta bibliothèque", WHITE, f_title, 1)
+-    text(X + W / 2, Y + H * 0.12 + s + 20 + H * 0.06, "Une seule fois : relie ton compte", GREY, f_body, 1)
+-    text(X + W / 2, Y + H * 0.12 + s + 20 + H * 0.10, "pour tes playlists et le volume", GREY, f_body, 1)
++    image(LOGO, X + (W - s) / 2, Y + H * 0.12, s, s, 1)
++    text(X + W / 2, Y + H * 0.12 + s + 20, "Your library", WHITE, f_title, 1)
++    text(X + W / 2, Y + H * 0.12 + s + 20 + H * 0.06, "Link your Spotify account once", GREY, f_body, 1)
++    text(X + W / 2, Y + H * 0.12 + s + 20 + H * 0.10, "for playlists and volume control", GREY, f_body, 1)
+     local bw, bh = W * 0.62, H * 0.075
+     local bx, by = X + (W - bw) / 2, Y + H * 0.72
+     rect(bx, by, bw, bh, GREEN, bh / 2)
+-    text(X + W / 2, by + bh * 0.22, "Se connecter", BLACK, f_body, 1)
+-    text(X + W / 2, by + bh + 14, "S'ouvre dans ton navigateur (Alt+Tab)", GREY, f_body, 1)
++    text(X + W / 2, by + bh * 0.22, "Sign in", BLACK, f_body, 1)
++    text(X + W / 2, by + bh + 14, "Opens in your browser (Alt+Tab)", GREY, f_body, 1)
+ end
+ 
+ -- ---------------------------------------------------------------- events --
+@@ -446,7 +554,7 @@ vise.events.on("spotify:state", function(p: any)
+ end)
+ 
+ vise.events.on("spotify:error", function(p: any)
+-    local msg = tostring(p and p.message or "erreur")
++    local msg = tostring(p and p.message or "An error occurred")
+     vise.log("spotify_phone: " .. msg)
+     loading = false
+     say(msg)
+@@ -466,7 +574,7 @@ vise.events.on("spotify:list", function(p: any)
+         res_sel = 1
+         screen = "results"
+     else
+-        tracks = { { name = "Tout lire", sub = "", play_all = true } }
++        tracks = { { name = "Play all", sub = "", play_all = true } }
+         for _, it in ipairs(p.items or {}) do
+             table.insert(tracks, it)
+         end
+@@ -477,71 +585,56 @@ end)
+ 
+ -- ---------------------------------------------------------------- input --
+ 
+-local function pressed(key: string, pad: string): boolean
+-    return vise.input.just_pressed(key) or vise.input.pad_just_pressed(pad)
+-end
+-
+--- Native phone screen (VISE phone glass, local addition). The phone's screen is a
+--- 512x1024 sRGB render target (measured on 1.0.2.1); the app is drawn into it so the
+--- game shows it on the 3D phone. Without it, the old overlay is drawn instead.
+-local glass_sel = -1
+-local glass_wait = 0
+-
+-local function pick_glass(): boolean
+-    local ui = vise.ui
+-    if type(ui.glass_debug) ~= "function" then
+-        return false
+-    end
+-    glass_wait -= 1
+-    if glass_wait > 0 then
+-        return glass_sel >= 0
+-    end
+-    glass_wait = 30 -- frames between checks
+-    -- The phone's screen: a 512x1024 sRGB render target with live views. Slots of the
+-    -- list are reused (VISE), so the one the game used last wins, not the highest.
+-    local best, best_last = -1, math.huge
+-    local n = ui.glass_debug(0)
+-    for i = 0, n - 1 do
+-        local _, line = ui.glass_debug(2, i)
+-        if string.find(line, " 512x1024 fmt=29 flags=0x1 ", 1, true) then
+-            local slots = tonumber(string.match(line, "slots=(%d+)")) or 0
+-            local last = tonumber(string.match(line, "last=([%d%.]+)s")) or math.huge
+-            if slots > 0 and last <= best_last then
+-                best, best_last = i, last
+-            end
+-        end
++-- VISE's vise-mnk plugin plays the keyboard as a gamepad (X is X, Enter is A...): each key would
++-- count twice, and typing an x would erase. While a key is down, and just after, the pad is not
++-- listened to. A real gamepad never notices.
++local keyboard_at = -1.0
++local function watch_keyboard()
++    local down = vise.input.is_key_down
++    for vk = 0x30, 0x5A do -- digits, letters
++        if down(vk) then keyboard_at = clock return end
+     end
+-    if best ~= ui.glass_debug(3) then
+-        ui.glass_debug(1, best)
+-        vise.log("spotify_phone: écran du téléphone " .. (if best >= 0 then "trouvé (#" .. tostring(best) .. ")" else "introuvable, overlay"))
++    for _, vk in ipairs({ 0x08, 0x09, 0x0D, 0x10, 0x11, 0x12, 0x1B, 0x20, 0x25, 0x26, 0x27, 0x28 }) do
++        if down(vk) then keyboard_at = clock return end
+     end
+-    glass_sel = best
+-    return best >= 0
++end
++local function pad_pressed(button: string): boolean
++    return vise.input.pad_just_pressed(button) and clock - keyboard_at > 0.15
+ end
+ 
+--- The home screen's own arrows/buttons are off while the app is shown.
+-local inputs_off = false
+-local home_hold = 0.0
+-local inputs_logged = false
+-local function home_inputs(on: boolean)
+-    if inputs_off == not on then
+-        return
+-    end
+-    local gameui = vise.gameui
+-    if type(gameui) == "table" and type(gameui.phone) == "table" and type(gameui.phone.set_inputs) == "function" then
+-        local ok, why = gameui.phone.set_inputs(on)
+-        if not ok and not inputs_logged then
+-            inputs_logged = true
+-            vise.log("spotify_phone: touches de l'accueil non coupées: " .. tostring(why))
+-        end
+-        if ok or on then
+-            inputs_off = not on
+-        end
+-    end
++local function pressed(key: string, pad: string): boolean
++    return vise.input.just_pressed(key) or pad_pressed(pad)
++end
++
++-- The 3D phone: the .asi (src/phone) puts our picture on it and keeps keys from the game.
++-- We send the shapes when they change and keep the input filter active while open.
++-- The renderer reports when the game has already handled Back.
++local kept_keys, kept_pads = true, true -- false: this launcher's input cannot be filtered
++local phone_open, phone_shut = false, 0.0
++-- Back from the native page: the game takes a moment to slide it away. Our picture stays on it
++-- that long, or the stock Weather page shows. Seconds left, 0 = not closing.
++local PAGE_SHUT_S = 1.0
++local closing = 0.0
++local hello_at = 0.0
++local fonts_known = false
++local on_air = false -- the .asi was told the app is open
++local sent, sent_keys = "", -1
++local paint_at, keep_at = 0.0, 0.0
++
++local KEY_BACK, KEY_TYPING, KEY_NAV = 1, 2, 4
++
++local function to_phone(p: { [string]: any })
++    vise.events.emit("spotify:screen", p)
++end
++
++local function wants_phone(): boolean
++    return phone_view
+ end
+ 
+-local function open_app()
++local function open_app(on_phone: boolean)
+     visible = true
++    phone_view = on_phone
++    closing = 0.0
+     native_page = false
+     screen = "player"
+     focus = 3
+@@ -549,48 +642,85 @@ local function open_app()
+     cmd("state", { full = true }) -- full: also the volume (one Web API call per opening)
+ end
+ 
+--- The home sends a focus event when it takes the focus back from an app page:
+--- VISE counts them (nil on a VISE without the counter).
+-local function home_focus_seq(): number?
+-    local gameui = vise.gameui
+-    if type(gameui) == "table" and type(gameui.phone) == "table" and type(gameui.phone.focus_seq) == "function" then
+-        return gameui.phone.focus_seq()
+-    end
+-    return nil
++local function close_now()
++    visible = false
++    phone_view = false
++    native_page = false
++    screen = "player"
++    closing = 0.0
+ end
+-local page_seq: number? = nil -- the count when the native page opened
+ 
+--- Keys kept from the game (VISE local addition): over a native page the game would
+--- take B/Backspace as its back and the letters as its own actions. 0 none, 1
+--- B/Backspace/Escape (lists), 2 also the typing keys (search).
+-local key_block = 0
+-local function update_key_block()
+-    local want = 0
+-    if visible and native_page then
+-        if screen == "search" then
+-            want = 2
+-        elseif screen ~= "player" then
+-            want = 1
++local function close_app()
++    if visible and native_page and phone_open then
++        if closing <= 0 then
++            closing = PAGE_SHUT_S
+         end
++        return
++    end
++    close_now()
++end
++
++vise.events.on("spotify:glass", function(p: any)
++    if type(p) ~= "table" then
++        return
+     end
+-    if want == key_block then
++    if type(p.fonts) == "table" then
++        for name, bold in pairs({ regular = false, bold = true }) do
++            for _, part in ipairs(p.fonts[name] or {}) do
++                for code, width in string.gmatch(part, "(%d+):(%d+)") do
++                    letter_widths[bold][tonumber(code) :: number] = tonumber(width) :: number
++                end
++            end
++        end
++        fonts_known = true
++        fit_cache = {}
+         return
+     end
+-    local set = vise.input.block_game_keys
+-    if set == nil then
+-        return -- older VISE: nothing to do
++    kept_keys, kept_pads = p.keys ~= false, p.pads ~= false
++    if visible and native_page and (p.back or 0) > 0 then
++        close_app() -- a press too short for this script, not for the game
+     end
+-    if not set(want) and want ~= 0 then
+-        vise.log("spotify_phone: blocage des touches du jeu indisponible")
++end)
++
++-- Keys the game must not see now.
++local function keys_to_keep(): number
++    if closing > 0 then
++        return 0 -- the game's home is coming back: everything is for it
+     end
+-    key_block = want
++    local k = KEY_NAV + (if screen == "player" and native_page then 0 else KEY_BACK)
++    if screen == "search" then
++        k += KEY_TYPING
++    end
++    if phone_open and not native_page then
++        k = KEY_BACK + KEY_NAV + (if k >= KEY_TYPING then KEY_TYPING else 0) -- the home screen is under us
++    end
++    return k
+ end
+ 
+--- From the phone tile: with a native page, the game has opened a real app page.
++-- From the phone tile: the game has opened a real app page, which we cover.
+ local function open_from_tile()
+-    open_app()
++    open_app(true)
+     native_page = NATIVE_PAGE_APP ~= 0
+-    page_seq = home_focus_seq()
++end
++
++-- Rockstar controls are disabled only while Spotify owns the controls.
++local INPUT_GROUPS = { 0, 2 }
++local BACKGROUND_ACTIONS = {
++    0x4D8FB4C1, 0xFDA83190, 0x8FD015D8, 0xD27782E3, 0x7065027D, 0xB4E465B4, -- movement
++    0xA987235F, 0xD2047988, 0xC0651D40, 0x8ED92E16, 0x08F8BC6D, 0xA1EB1353, -- camera
++    0x3C38CE23, 0x18597A71, 0xF1E2852C, 0x8A81C00C, 0x5B9FD4E2, 0x6E1F639B, -- vehicle
++    0x68F04D71, 0x03136198, 0x7CDDBE3E, 0xA1A6ECB5, 0xB5380F59, -- phone navigation
++    0xD2EE3B1E, 0x82196002, 0x3ABBE990, 0xD25EFDCD, 0xDC264018, -- cellphone navigation
++    0x6319DB71, 0x05CA7C52, 0xA65EBAB4, 0xDEB34313, 0xC7B5340A, -- frontend navigation
++    0x4CF871D0, 0x19A2B4EA, 0xEA3EEA07, -- phone open and navigation axes
++}
++
++local function block_background_input()
++    for _, group in ipairs(INPUT_GROUPS) do
++        for _, action in ipairs(BACKGROUND_ACTIONS) do
++            vise.native.call("PAD::DISABLE_CONTROL_ACTION", "i32,u32,b->", group, action, true)
++        end
++    end
+ end
+ 
+ local function type_char(ch: string)
+@@ -642,7 +772,7 @@ local function handle_search(up: boolean, down: boolean, left: boolean, right: b
+     if left then kx = math.max(1, kx - 1) end
+     if right then kx = kx + 1 end
+     kx = math.min(kx, #KEYS[ky])
+-    if input.pad_just_pressed("A") then
++    if pad_pressed("A") then
+         local k = KEYS[ky][kx]
+         if k == "OK" then
+             submit_search()
+@@ -652,9 +782,9 @@ local function handle_search(up: boolean, down: boolean, left: boolean, right: b
+             type_char(if k == "esp" then " " else k)
+         end
+     end
+-    if input.pad_just_pressed("X") then query = string.sub(query, 1, -2) end
+-    if input.pad_just_pressed("Y") then submit_search() end
+-    if input.pad_just_pressed("B") then screen = "library" end
++    if pad_pressed("X") then query = string.sub(query, 1, -2) end
++    if pad_pressed("Y") then submit_search() end
++    if pad_pressed("B") then screen = "library" end
+ end
+ 
+ local function handle_input()
+@@ -663,11 +793,11 @@ local function handle_input()
+ 
+     -- Over a native page, on the player the game gets B/Backspace and goes back to
+     -- the home: the app closes with it. On our other screens the game does not see
+-    -- B, Backspace or Escape (block_game_keys), so they go back inside the app.
+-    if native_page and screen == "player" and pressed("BACKSPACE", "B") then
+-        visible = false
+-        native_page = false
+-        screen = "player"
++    -- B, Backspace or Escape (keys_to_keep), so they go back inside the app; where they
++    -- cannot be kept from the game, it left its page all the same: the app closes too.
++    if native_page and ((vise.input.just_pressed("BACKSPACE") and (screen == "player" or not kept_keys))
++        or (pad_pressed("B") and (screen == "player" or not kept_pads))) then
++        close_app()
+         return
+     end
+ 
+@@ -693,7 +823,7 @@ local function handle_input()
+     if screen == "login" then
+         if ok then
+             cmd("login")
+-            say("Connecte-toi dans le navigateur (Alt+Tab)")
++            say("Sign in through your browser (Alt+Tab)")
+         elseif back then
+             screen = "player"
+         end
+@@ -709,7 +839,7 @@ local function handle_input()
+                 vol_left = 2.0
+                 cmd("volume", { percent = st.volume })
+             elseif not st.logged_in then
+-                say("Volume : relie ton compte (Bibliothèque)")
++                say("Link your account in Library to adjust volume")
+             end
+         end
+         if ok then
+@@ -769,84 +899,193 @@ end
+ -- ---------------------------------------------------------------- loop --
+ 
+ local tile_id: number? = nil
+-local tile_tried = false
+-local was_open = false
++local tile_icon: any = nil
++local tile_at = 0.0
++local tile_said = ""
++
++-- Our tile on the phone's home: VISE's own phone functions, asked again every 15 s until they
++-- are ready. With a stock page's id (4th argument) the game opens that real page under us.
++local function add_tile()
++    local gameui = vise.gameui
++    if tile_id ~= nil or clock < tile_at or type(gameui) ~= "table" or not gameui.available()
++        or type(gameui.phone) ~= "table" or type(gameui.phone.app_add) ~= "function" then
++        return
++    end
++    tile_at = clock + 15
++    local id: any, why: any = nil, "?"
++    if tile_icon == nil then
++        local key, err = gameui.picture_load(LOGO, "spotify_phone")
++        tile_icon = if key == false then nil else key
++        why = err
++    end
++    local page = 0
++    if tile_icon ~= nil then
++        for _, stock in ipairs({ NATIVE_PAGE_APP }) do
++            id, why = gameui.phone.app_add("spotify_phone", "Spotify", tile_icon, stock)
++            if type(id) == "number" then
++                page = stock
++                break
++            end
++            vise.log(string.format("spotify_phone: native page 0x%08X unavailable (%s)", stock, tostring(why)))
++        end
++        if type(id) ~= "number" then -- a plain tile: the app then lies over the home screen
++            id, why = gameui.phone.app_add("spotify_phone", "Spotify", tile_icon)
++        end
++    end
++    local said: string
++    if type(id) == "number" then
++        tile_id = id
++        NATIVE_PAGE_APP = page
++        said = "registered" .. (if page ~= 0 then string.format(" (page native 0x%08X)", page) else "")
++    else
++        said = "unavailable: " .. tostring(why)
++    end
++    if said ~= tile_said then
++        tile_said = said
++        vise.log("spotify_phone: phone tile " .. said)
++    end
++end
++
++-- What is on the phone or on the overlay, at any size.
++local function draw_app(X: number, Y: number, W: number, H: number, round: number)
++    fonts_for(H)
++    rect(X, Y, W, H, BG, round)
++    if screen == "login" then
++        draw_login(X, Y, W, H)
++    elseif screen == "player" then
++        draw_player(X, Y, W, H)
++    elseif screen == "library" then
++        draw_list(X, Y, W, H, "Your library", library, lib_sel, "library")
++    elseif screen == "search" then
++        draw_search(X, Y, W, H)
++    elseif screen == "results" then
++        draw_list(X, Y, W, H, "Results for " .. query, results, res_sel, "results")
++    else
++        draw_list(X, Y, W, H, tracks_name, tracks, tracks_sel, "tracks")
++    end
++    if toast_left > 0 then
++        local f = F.small
++        local th = H * 0.07
++        rect(X + 10, Y + H - th - 10, W - 20, th, TOAST_BG, 8)
++        text(X + 20, Y + H - th - 10 + th * 0.28, fit(toast, f, W - 40), WHITE, f)
++    end
++end
++
++-- Sends the app to the 3D phone: the shapes when they changed (looked at 20 times a second), else
++-- a sign of life. VISE takes 4 KB a string, 32 KB an event: a screen is 2 to 6 KB.
++local function update_phone()
++    if not fonts_known and clock >= hello_at then
++        hello_at = clock + 2
++        to_phone({ hello = true })
++    end
++    if not visible then
++        if on_air then
++            on_air, sent, sent_keys = false, "", -1
++            to_phone({ off = true })
++        end
++        return
++    end
++    local keys = keys_to_keep()
++    if fonts_known and wants_phone() and clock >= paint_at then
++        paint_at = clock + 0.05
++        local shapes: { string } = {}
++        rec = shapes
++        draw_app(0, 0, PHONE_W, PHONE_H, 0)
++        rec = nil
++        local parts, part, size = {}, {}, 0
++        for _, s in ipairs(shapes) do
++            if size + #s + 1 > 3900 then
++                table.insert(parts, table.concat(part, "\n"))
++                part, size = {}, 0
++            end
++            table.insert(part, s)
++            size += #s + 1
++        end
++        table.insert(parts, table.concat(part, "\n"))
++        local all = table.concat(parts, "\n")
++        if all ~= sent and #all < 28000 then
++            sent, sent_keys, on_air = all, keys, true
++            keep_at = clock + 0.4
++            to_phone({ draw = parts, keys = keys })
++            return
++        end
++    end
++    if keys ~= sent_keys or clock >= keep_at then
++        sent_keys, on_air = keys, true
++        keep_at = clock + 0.4
++        if not wants_phone() then
++            sent = ""
++        end
++        to_phone({ keep = true, keys = keys, phone = wants_phone() })
++    end
++end
+ 
+ vise.on_tick(function(dt: number)
+     clock += dt
++    rec = nil
+     toast_left = math.max(0, toast_left - dt)
+     vol_left = math.max(0, vol_left - dt)
+-    GameUI.update()
++    add_tile()
+ 
+     local gameui = vise.gameui
+-    if not tile_tried and type(gameui) == "table" and gameui.available() then
+-        tile_tried = true
+-        local opts: any = { id = "spotify_phone", label = "Spotify", icon_path = LOGO, on_open = open_from_tile }
+-        if NATIVE_PAGE_APP ~= 0 then
+-            opts.stock_id = NATIVE_PAGE_APP
+-        end
+-        local id, why = GameUI.phone.app(opts)
+-        if id == nil and NATIVE_PAGE_APP ~= 0 then
+-            -- No clone tile on this VISE: fall back to the overlay tile.
+-            vise.log("spotify_phone: page native refusée (" .. tostring(why) .. "), tuile simple")
+-            NATIVE_PAGE_APP = 0
+-            opts.stock_id = nil
+-            id, why = GameUI.phone.app(opts)
+-        end
+-        tile_id = id
+-        vise.log("spotify_phone: tuile téléphone " .. (if id ~= nil then "ajoutée" else "refusée: " .. tostring(why))
+-            .. (if NATIVE_PAGE_APP ~= 0 then string.format(" (page native 0x%08X)", NATIVE_PAGE_APP) else ""))
+-        -- Phone screen measured in game (VODKA borderless 16:9, phone held in hand): VISE's default
+-        -- rect (0.775, 0.445) is to the right of the phone.
+-        local ok, err = PhoneApp.calibrate(0.381, 0.180, 0.188, 0.632)
+-        vise.log("spotify_phone: zone écran " .. (if ok then "calée" else "non calée: " .. tostring(err)))
++    local phone = if type(gameui) == "table" and type(gameui.phone) == "table" then gameui.phone else nil
++    if tile_id ~= nil and phone ~= nil and phone.app_poll(tile_id) == tile_id then
++        open_from_tile()
+     end
+ 
+-    if vise.input.just_pressed(HOTKEY) then
++    if vise.input.is_down("CTRL") and vise.input.just_pressed(HOTKEY) then
+         if visible then
+-            visible = false
+-            native_page = false
+-        else
+-            open_app()
++            close_now()
++        elseif not phone_open and (phone == nil or not phone.is_open()) then
++            open_app(false)
+         end
+     end
+ 
+-    -- Closing the game phone closes the app too.
+-    if type(gameui) == "table" and type(gameui.phone) == "table" then
+-        local open = gameui.phone.is_open()
+-        if was_open and not open then
+-            visible = false
+-            native_page = false
+-        end
+-        -- The native page closed (B on the pad, Backspace, anything): the home took the focus back.
+-        if visible and native_page and page_seq ~= nil then
+-            local seq = home_focus_seq()
+-            if seq ~= nil and seq ~= page_seq then
+-                visible = false
+-                native_page = false
+-                screen = "player"
++    if pending_hub_cmd ~= nil then
++        local c = pending_hub_cmd
++        pending_hub_cmd = nil
++        if c == "open" then
++            if not visible and not phone_open and (phone == nil or not phone.is_open()) then
++                open_app(false)
++            end
++        elseif c == "close" then
++            if visible and not phone_view then
++                close_now()
+             end
+         end
+-        was_open = open
+     end
+ 
+-    -- The B that closed the app may reach the phone a few frames later: the home
+-    -- gets its buttons back 0.3 s after the app is hidden.
+-    -- Over a native page the game already keeps the home's buttons away from the app.
+-    if visible and not native_page then
+-        home_hold = 0.3
+-        home_inputs(false)
+-    else
+-        home_hold -= dt
+-        if home_hold <= 0 then
+-            home_inputs(true)
++    -- Closing the game phone closes the app too. Going from the home to an app page can look
++    -- like a closed phone for a few frames: only a quarter of a second counts.
++    if phone ~= nil then
++        if phone.is_open() == true then
++            phone_open, phone_shut = true, 0
++        elseif phone_open then
++            phone_shut += dt
++            if phone_shut > 0.25 then
++                phone_open = false
++                if visible and phone_view then
++                    close_app()
++                end
++            end
+         end
+     end
+ 
+-    if visible then
++    if closing > 0 then
++        closing -= dt
++        if closing <= 0 then
++            close_now()
++        end
++    end
++    if visible and closing <= 0 then
++        watch_keyboard()
++        if not guide_dismissed and not st.logged_in and pressed(DISMISS_GUIDE, "RS") then
++            guide_dismissed = true
++        end
+         handle_input()
++        if visible and closing <= 0 then block_background_input() end
+     end
+-    update_key_block()
++    update_phone()
+     if visible then
+         poll_left -= dt
+         if poll_left <= 0 then
+@@ -856,54 +1095,47 @@ vise.on_tick(function(dt: number)
+     end
+ end)
+ 
++local function draw_login_guide(w: number, h: number)
++    if guide_dismissed or st.logged_in then return end
++    fonts_for(h * 0.64)
++    local x, y = math.max(12, w * 0.014), math.max(12, h * 0.022)
++    local width = math.min(w - 2 * x, math.max(320, h * 0.52))
++    local row = math.max(19, h * 0.027)
++    rect(x, y, width, row * 5 + 14, BG, 10)
++    rect(x, y + 8, 3, row * 5 - 2, GREEN, 2)
++    local function guide_row(index: number, label: string, color: { number })
++        text(x + 14, y + 9 + index * row, fit(label, F.small, width - 28), color, F.small)
++    end
++    guide_row(0, "Connect Spotify", GREEN)
++    guide_row(1, "1. Open Spotify on your PC and sign in.", WHITE)
++    guide_row(2, "2. Choose Library, then Sign in.", WHITE)
++    guide_row(3, "3. Alt+Tab to finish linking your account.", WHITE)
++    guide_row(4, "F1 / R3  Dismiss help", GREY)
++end
++
++-- The radio player lives on the main screen. The phone app only draws on its glass.
+ vise.ui.on_hud(function()
+     if not visible then
+         return
+     end
+-    local X, Y, W, H
+-    local on_glass = false
+-    if pick_glass() then
+-        local gw, gh = vise.ui.glass_begin()
+-        if gw ~= nil then
+-            X, Y, W, H = 0, 0, gw, gh
+-            on_glass = true
+-        end
+-    end
+-    if not on_glass then
+-        local r = PhoneApp.screen_pixels()
+-        X, Y, W, H = r.x, r.y, r.w, r.h
++    local vw, vh = vise.ui.viewport_size()
++    if vw <= 0 or vh <= 0 then
++        return
+     end
+-    fonts_for(H)
++    draw_login_guide(vw, vh)
++    if wants_phone() then return end
++    local X, Y, W, H = vw * 0.381, vh * 0.180, vw * 0.188, vh * 0.632
+     vise.ui.push_clip_rect(X, Y, W, H)
+-    rect(X, Y, W, H, BG, if on_glass then 0 else 14)
+-    if screen == "login" then
+-        draw_login(X, Y, W, H)
+-    elseif screen == "player" then
+-        draw_player(X, Y, W, H)
+-    elseif screen == "library" then
+-        draw_list(X, Y, W, H, "Ta bibliothèque", library, lib_sel, "library")
+-    elseif screen == "search" then
+-        draw_search(X, Y, W, H)
+-    elseif screen == "results" then
+-        draw_list(X, Y, W, H, "« " .. query .. " »", results, res_sel, "results")
+-    else
+-        draw_list(X, Y, W, H, tracks_name, tracks, tracks_sel, "tracks")
+-    end
+-    if toast_left > 0 then
+-        local f = F.small
+-        local th = H * 0.07
+-        rect(X + 10, Y + H - th - 10, W - 20, th, TOAST_BG, 8)
+-        text(X + 20, Y + H - th - 10 + th * 0.28, fit(toast, f, W - 40), WHITE, f)
+-    end
++    draw_app(X, Y, W, H, 14)
+     vise.ui.pop_clip_rect()
+-    if on_glass then
+-        vise.ui.glass_end()
+-    end
+ end)
+ 
+ vise.on_unload(function()
+-    home_inputs(true)
+-    if tile_id ~= nil then
+-        GameUI.phone.remove("app", tile_id)
++    if on_air then
++        to_phone({ off = true })
++    end
++    local gameui = vise.gameui
++    if tile_id ~= nil and type(gameui) == "table" and type(gameui.phone) == "table" then
++        gameui.phone.app_remove(tile_id)
+     end
+ end)
+diff --git a/src/lib.rs b/src/lib.rs
+index 4747b35..da67bb3 100644
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -8,6 +8,8 @@ use std::sync::{mpsc, Mutex};
+ 
+ pub mod smtc;
+ pub mod spotify;
++#[cfg(windows)]
++mod phone_display;
+ 
+ // ---- VISE C ABI (sdk/include/vise.h, ABI 1.3 subset) ----
+ 
+@@ -138,6 +140,17 @@ pub unsafe extern "C" fn vise_plugin_init(host: *const HostApi, info: *mut Plugi
+     let mut handle = Handle { id: 0, generation: 0 };
+     let sub = h.subscribe_event.unwrap();
+     let st = sub(h.ctx, StrView::new("spotify:cmd"), on_cmd, std::ptr::null_mut(), &mut handle);
++    if st != VISE_OK {
++        return st;
++    }
++    #[cfg(windows)]
++    let st = sub(h.ctx, StrView::new("spotify:screen"), phone_display::on_screen, std::ptr::null_mut(), &mut handle);
++    if st != VISE_OK { return st; }
++    #[cfg(windows)]
++    let st = sub(h.ctx, StrView::new("garuda:apple-phone"), phone_display::apple_phone, std::ptr::null_mut(), &mut handle);
++    if st != VISE_OK { return st; }
++    #[cfg(windows)]
++    let st = sub(h.ctx, StrView::new("garuda:apple-hud"), phone_display::apple_hud, std::ptr::null_mut(), &mut handle);
+     if st == VISE_OK {
+         log("spotify-phone: ready");
+     }
+@@ -163,9 +176,16 @@ mod tests {
+ 
+     unsafe extern "C" fn fake_log(_: *mut c_void, _: i32, _: StrView) {}
+     unsafe extern "C" fn fake_sub(_: *mut c_void, name: StrView, f: EventFn, _: *mut c_void, h: *mut Handle) -> i32 {
+-        assert_eq!(name.to_string(), "spotify:cmd");
+-        *SUB.lock().unwrap() = Some(f as usize);
+-        (*h).id = 1;
++        match name.to_string().as_str() {
++            "spotify:cmd" => {
++                *SUB.lock().unwrap() = Some(f as usize);
++                (*h).id = 1;
++            }
++            "spotify:screen" => (*h).id = 2,
++            "garuda:apple-phone" => (*h).id = 3,
++            "garuda:apple-hud" => (*h).id = 4,
++            other => panic!("Unexpected event topic: {other}"),
++        }
+         VISE_OK
+     }
+     unsafe extern "C" fn fake_emit(_: *mut c_void, n: StrView, p: StrView, flags: u32) -> i32 {
+@@ -203,7 +223,7 @@ mod tests {
+         }
+         let got = EMITTED.lock().unwrap().clone();
+         assert_eq!(got[0].0, "spotify:error");
+-        assert!(got[0].1.contains("commande inconnue"));
++        assert!(got[0].1.contains("Unknown Spotify command"));
+         unsafe { vise_plugin_shutdown(host) };
+     }
+ }
+diff --git a/src/phone_display.rs b/src/phone_display.rs
+new file mode 100644
+index 0000000..b35c195
+--- /dev/null
++++ b/src/phone_display.rs
+@@ -0,0 +1,113 @@
++//! Connects the upstream phone renderer to Garuda's localized Spotify plugin.
++//! The renderer adapter follows Apple Music VI's MIT-licensed display adapter.
++
++use crate::{emit, log, EventFn, Handle, HostApi, PluginInfo, StrView, VISE_OK};
++use std::ffi::c_void;
++use std::sync::OnceLock;
++
++type Callback = (EventFn, usize);
++static SCREEN: OnceLock<Callback> = OnceLock::new();
++static READY: OnceLock<bool> = OnceLock::new();
++
++#[link(name = "kernel32")]
++extern "system" {
++    fn LoadLibraryW(name: *const u16) -> *mut c_void;
++    fn GetProcAddress(module: *mut c_void, name: *const u8) -> *mut c_void;
++}
++
++unsafe extern "C" fn subscribe(
++    _: *mut c_void, topic: StrView, callback: EventFn, context: *mut c_void, handle: *mut Handle,
++) -> i32 {
++    let id = match topic.to_string().as_str() {
++        "spotify:screen" => {
++            let _ = SCREEN.set((callback, context as usize));
++            2
++        }
++        // The bundled renderer keeps its original event interface. The real
++        // Spotify commands belong to Garuda's localized plugin.
++        "spotify:cmd" => 1,
++        _ => return 1,
++    };
++    if let Some(handle) = handle.as_mut() {
++        *handle = Handle { id, generation: 1 };
++    }
++    VISE_OK
++}
++
++unsafe extern "C" fn receive(_: *mut c_void, topic: StrView, payload: StrView, _: u32) -> i32 {
++    if topic.to_string() == "spotify:glass" {
++        emit("spotify:glass", &payload.to_string());
++    }
++    VISE_OK
++}
++
++unsafe extern "C" fn renderer_log(_: *mut c_void, _: i32, message: StrView) {
++    let message = message.to_string();
++    if message.starts_with("phone screen:") {
++        log(&message);
++    }
++}
++
++pub unsafe extern "C" fn apple_phone(_: *mut c_void, _: StrView, payload: StrView) {
++    forward_apple("garuda_apple_phone\0", payload);
++}
++
++pub unsafe extern "C" fn apple_hud(_: *mut c_void, _: StrView, payload: StrView) {
++    forward_apple("garuda_apple_hud\0", payload);
++}
++
++unsafe fn forward_apple(export_name: &str, payload: StrView) {
++    #[link(name = "kernel32")]
++    extern "system" { fn GetModuleHandleW(name: *const u16) -> *mut c_void; }
++    let name: Vec<u16> = "AppleMusicVI.asi".encode_utf16().chain([0]).collect();
++    let module = GetModuleHandleW(name.as_ptr());
++    if module.is_null() { return; }
++    let entry = GetProcAddress(module, export_name.as_ptr());
++    if !entry.is_null() {
++        let open: unsafe extern "C" fn(i32) = std::mem::transmute(entry);
++        if let Ok(value) = serde_json::from_str::<serde_json::Value>(&payload.to_string()) {
++            if let Some(active) = value["open"].as_bool() { open(i32::from(active)); }
++        }
++    }
++}
++
++unsafe fn load() -> bool {
++    let scripts = crate::spotify::scripts_dir();
++    let Some(root) = scripts.parent() else { return false; };
++    let path = root.join("phone-display").join("PhoneDisplay.dll");
++    let wide: Vec<_> = path.to_string_lossy().encode_utf16().chain([0]).collect();
++    let module = LoadLibraryW(wide.as_ptr());
++    if module.is_null() {
++        return false;
++    }
++    let entry = GetProcAddress(module, b"vise_plugin_init\0".as_ptr());
++    if entry.is_null() {
++        return false;
++    }
++    let init: unsafe extern "C" fn(*const HostApi, *mut PluginInfo) -> i32 = std::mem::transmute(entry);
++    let host = Box::leak(Box::new(HostApi {
++        size: std::mem::size_of::<HostApi>() as u32,
++        abi_major: 1,
++        abi_minor: 3,
++        ctx: std::ptr::null_mut(),
++        log: Some(renderer_log),
++        _unused: [0; 10],
++        subscribe_event: Some(subscribe),
++        _unsubscribe_event: 0,
++        emit_event: Some(receive),
++    }));
++    let mut info = std::mem::zeroed();
++    init(host, &mut info) == VISE_OK && SCREEN.get().is_some()
++}
++
++pub unsafe extern "C" fn on_screen(_: *mut c_void, name: StrView, payload: StrView) {
++    if *READY.get_or_init(|| {
++        let loaded = load();
++        log(if loaded { "Spotify phone display ready" } else { "Spotify phone display could not load" });
++        loaded
++    }) {
++        if let Some(&(callback, context)) = SCREEN.get() {
++            callback(context as *mut c_void, name, payload);
++        }
++    }
++}
+diff --git a/src/spotify.rs b/src/spotify.rs
+index 113827c..579e162 100644
+--- a/src/spotify.rs
++++ b/src/spotify.rs
+@@ -91,7 +91,7 @@ fn guarded(f: impl FnOnce() -> Result<(), String>) -> bool {
+             false
+         }
+         Err(_) => {
+-            emit("spotify:error", r#"{"message":"erreur interne"}"#);
++            emit("spotify:error", r#"{"message":"Internal Spotify error."}"#);
+             false
+         }
+     }
+@@ -184,7 +184,7 @@ impl Spotify {
+                 require_game()?;
+                 self.play(&s("context"), &s("uri"))
+             }
+-            other => Err(format!("commande inconnue: {other}")),
++            other => Err(format!("Unknown Spotify command: {other}")),
+         }
+     }
+ 
+@@ -201,7 +201,7 @@ impl Spotify {
+ 
+     fn require_client_id(&self) -> Result<(), String> {
+         if self.client_id.is_empty() {
+-            return Err("Compte non relié : Bibliothèque > Se connecter".into());
++            return Err("Account not linked. Open Library and choose Sign in.".into());
+         }
+         Ok(())
+     }
+@@ -233,7 +233,7 @@ impl Spotify {
+         let deadline = Instant::now() + Duration::from_secs(600);
+         let code = loop {
+             if Instant::now() > deadline {
+-                return Err("connexion expirée".into());
++                return Err("Sign-in timed out. Open Library and try again.".into());
+             }
+             let Ok((mut sock, _)) = listener.accept() else {
+                 std::thread::sleep(Duration::from_millis(200));
+@@ -252,7 +252,7 @@ impl Spotify {
+                     let id = get("client_id").unwrap_or_default().trim().to_ascii_lowercase();
+                     if !valid_client_id(&id) {
+                         respond(&mut sock, "200 OK", "text/html",
+-                            &setup_page("Ce n'est pas un Client ID : 32 caractères, chiffres et lettres a à f."));
++                            &setup_page("Enter a 32-character Client ID using 0–9 and A–F."));
+                         continue;
+                     }
+                     std::fs::write(data_dir().join("client_id.txt"), &id).map_err(|e| e.to_string())?;
+@@ -268,7 +268,7 @@ impl Spotify {
+                         break get("code").unwrap();
+                     }
+                     if get("error").is_some() {
+-                        return Err("connexion refusée".into());
++                        return Err("Sign-in was declined.".into());
+                     }
+                 }
+                 _ => respond(&mut sock, "404 Not Found", "text/plain", ""),
+@@ -317,7 +317,7 @@ impl Spotify {
+         }
+         self.require_client_id()?;
+         if self.refresh.is_empty() {
+-            return Err("Compte non relié : Bibliothèque > Se connecter".into());
++            return Err("Account not linked. Open Library and choose Sign in.".into());
+         }
+         let (r, id) = (self.refresh.clone(), self.client_id.clone());
+         self.token_request(&[("grant_type", "refresh_token"), ("refresh_token", &r), ("client_id", &id)])?;
+@@ -333,7 +333,7 @@ impl Spotify {
+             let (_, d) = self.raw("GET", "/me/player/devices", None)?;
+             let id = d["devices"].as_array().and_then(|a| a.first()).and_then(|x| x["id"].as_str());
+             let Some(id) = id else {
+-                return Err("Aucun appareil: ouvre Spotify sur ton PC".into());
++                return Err("No playback device found. Open Spotify on your PC.".into());
+             };
+             let sep = if path.contains('?') { '&' } else { '?' };
+             let (s2, v2) = self.raw(method, &format!("{path}{sep}device_id={id}"), body)?;
+@@ -354,7 +354,7 @@ impl Spotify {
+                 .header("Content-Type", "application/json").send(b.to_string()),
+             (_, None) => self.agent.post(&url).header("Authorization", &auth).send_empty(),
+         };
+-        let mut res = res.map_err(|e| format!("réseau: {e}"))?;
++        let mut res = res.map_err(|e| format!("Network error: {e}"))?;
+         let status = res.status().as_u16();
+         if status == 401 {
+             self.access.clear(); // next call refreshes
+@@ -414,7 +414,7 @@ impl Spotify {
+ 
+     fn emit_playlists(&mut self) -> Result<(), String> {
+         let v = self.call("GET", "/me/playlists?limit=50", None)?;
+-        let mut items = vec![json!({ "name": "Titres likés", "sub": "", "uri": "liked" })];
++        let mut items = vec![json!({ "name": "Liked Songs", "sub": "", "uri": "liked" })];
+         for p in v["items"].as_array().into_iter().flatten() {
+             items.push(json!({
+                 "name": p["name"].as_str().unwrap_or("?"),
+@@ -503,8 +503,8 @@ fn game_routed() -> Option<bool> {
+ fn require_game() -> Result<(), String> {
+     match game_routed() {
+         Some(true) => Ok(()),
+-        Some(false) => Err("Mets tes écouteurs ou la radio sur Spotify".into()),
+-        None => Err("vi_radio.asi (version fournie) introuvable".into()),
++        Some(false) => Err("Tune the radio or earbuds to Spotify.".into()),
++        None => Err("The bundled Spotify radio plugin is unavailable.".into()),
+     }
+ }
+ 
+@@ -562,8 +562,8 @@ fn check(status: u16, v: Value) -> Result<Value, String> {
+         200..=299 => Ok(v),
+         // Dev-mode apps: player control needs Premium, and since Feb 2026 a playlist
+         // you follow but don't own can't be read.
+-        403 => Err("Refusé: Premium requis ou playlist d'un autre compte".into()),
+-        _ => Err(format!("Spotify {status}: {}", v["error"]["message"].as_str().unwrap_or("erreur"))),
++        403 => Err("Access denied. Spotify Premium or an owned playlist is required.".into()),
++        _ => Err(format!("Spotify {status}: {}", v["error"]["message"].as_str().unwrap_or("Unknown error"))),
+     }
+ }
+ 
+@@ -628,27 +628,27 @@ button{margin-top:12px;padding:10px 28px;font-size:16px;border:0;border-radius:2
+ /// Local page shown once: how to get a Client ID, and a field to paste it.
+ fn setup_page(err: &str) -> String {
+     format!(
+-        "<!doctype html><html lang=fr><head><title>Relier Spotify à GTA VI</title>{PAGE_STYLE}</head><body>\
+-<h1>Relier Spotify à GTA VI</h1>\
+-<p>Spotify demande que chaque appli ait sa propre clé (« Client ID »). Ça prend 2 minutes, une seule fois.</p>\
+-<ol><li>Ouvre <a href='https://developer.spotify.com/dashboard' target=_blank>developer.spotify.com/dashboard</a> \
+-et connecte-toi avec ton compte Spotify.</li>\
+-<li><b>Create app</b> : nom et description au choix. Dans <b>Redirect URIs</b>, mets \
+-<code>{REDIRECT}</code> puis <b>Add</b>. Coche <b>Web API</b>, accepte les conditions, <b>Save</b>.</li>\
+-<li>Dans l'app créée, copie le <b>Client ID</b> et colle-le ici :</li></ol>\
+-<form action=/setup><input name=client_id placeholder='ex. 1a2b3c4d5e6f…' autofocus autocomplete=off>\
+-<p class=err>{err}</p><button>Continuer</button></form>\
+-<p>Ensuite Spotify te demande d'autoriser l'appli : accepte, puis retourne en jeu.</p></body></html>"
++        "<!doctype html><html lang=en><head><title>Link Spotify to Garuda</title>{PAGE_STYLE}</head><body>\
++<h1>Link Spotify to Garuda</h1>\
++<p>To link your account, create a Spotify developer app and use its Client ID.</p>\
++<ol><li>Open <a href='https://developer.spotify.com/dashboard' target=_blank>developer.spotify.com/dashboard</a> \
++and sign in to your Spotify account.</li>\
++<li>Choose <b>Create app</b> and enter a name and description. Under <b>Redirect URIs</b>, enter \
++<code>{REDIRECT}</code> and choose <b>Add</b>. Select <b>Web API</b>, accept the terms, and choose <b>Save</b>.</li>\
++<li>Copy the <b>Client ID</b> from your new app and paste it below.</li></ol>\
++<form action=/setup><input name=client_id placeholder='Enter your Spotify Client ID' autofocus autocomplete=off>\
++<p class=err>{err}</p><button>Continue to Spotify</button></form>\
++<p>Approve access on Spotify's website, then return to the game.</p></body></html>"
+     )
+ }
+ 
+-const DONE_PAGE: &str = "<!doctype html><html lang=fr><head><title>Spotify relié</title>\
++const DONE_PAGE: &str = "<!doctype html><html lang=en><head><title>Spotify account linked</title>\
+ <style>body{font-family:Segoe UI,sans-serif;background:#121212;color:#fff;text-align:center;margin-top:120px}</style>\
+-</head><body><h1 style='color:#1ed760'>Spotify est relié</h1><p>Tu peux fermer cette page et retourner en jeu.</p></body></html>";
++</head><body><h1 style='color:#1ed760'>Spotify account linked</h1><p>Close this page and return to the game.</p></body></html>";
+ 
+-const REFUSED_PAGE: &str = "<!doctype html><html lang=fr><head><title>Connexion refusée</title>\
++const REFUSED_PAGE: &str = "<!doctype html><html lang=en><head><title>Spotify access declined</title>\
+ <style>body{font-family:Segoe UI,sans-serif;background:#121212;color:#fff;text-align:center;margin-top:120px}</style>\
+-</head><body><h1>Connexion refusée</h1><p>Relance « Se connecter » depuis le jeu.</p></body></html>";
++</head><body><h1>Spotify access declined</h1><p>Open Library in the game and choose Sign in to try again.</p></body></html>";
+ 
+ fn dec(s: &str) -> String {
+     let b = s.as_bytes();
+diff --git a/vi_radio/asi/src/lib.rs b/vi_radio/asi/src/lib.rs
+index b6c51d3..f4e641e 100644
+--- a/vi_radio/asi/src/lib.rs
++++ b/vi_radio/asi/src/lib.rs
+@@ -402,6 +402,9 @@ pub unsafe extern "system" fn DllMain(hinst: HINSTANCE, reason: u32, _: *mut cor
+     if reason == DLL_PROCESS_ATTACH {
+         OUR_MODULE = hinst as HMODULE;
+         if host_is_rundll32() { return TRUE; } // ACTIVE stays false: detach touches nothing
++        if std::env::var_os("GARUDA_SPOTIFY_RADIO").as_deref() == Some(std::ffi::OsStr::new("0")) {
++            return TRUE;
++        }
+         if !RUNNING.swap(true, Ordering::SeqCst) {
+             let _ = CreateThread(std::ptr::null(), 0, Some(main_thread), std::ptr::null(), 0, std::ptr::null_mut());
+         }

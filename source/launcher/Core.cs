@@ -9,6 +9,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
 using Microsoft.Win32;
+using Microsoft.Win32.SafeHandles;
 
 namespace GarudaLauncher
 {
@@ -106,9 +107,15 @@ namespace GarudaLauncher
         public bool SaveLog = false;
         public string ExtraOverrides = "";
 
-        // Mods (R1)
+        // Mods (R1) & Engine/Cache choices
         public bool ModsDisabled = false;            // GARUDA_NO_MODS=1 when true
         public string CustomModsDir = "";            // GARUDA_MODS_DIR
+        public string EngineChoice = "garuda";       // GARUDA_ENGINE_CHOICE: "garuda" | "larp"
+        public string LarpRunnerPath = "";           // GARUDA_LARP_RUNNER: path to larp-more-better larp.exe
+        public string CustomCacheDir = "";           // GARUDA_CACHE_DIR (optional SSD cache folder for Garuda)
+        public string LarpCustomCacheDir = "";       // GARUDA_LARP_CACHE_DIR (optional SSD cache folder for LARP)
+        public string MusicApp = "all";              // GARUDA_MUSIC_APP: "all" | "spotify" | "apple" | "ytmusic" | "off"
+        public string MusicRadio = "ytmusic";        // GARUDA_MUSIC_RADIO: "ytmusic" | "spotify" | "apple" (in combined mode)
 
         // World & Performance live sliders (synced with settings.ini)
         public string DrawScale = "default";         // draw_scale ("default" | "0.2".."1.5")
@@ -1186,10 +1193,12 @@ namespace GarudaLauncher
 
         public static List<string> FindRunners()
         {
-            // AMER engine only; garuda.exe builds are no longer offered.
             var list = new List<string>();
             string amer = AmerBackend.FindRunner(null);
             list.Add(amer ?? DefaultReleaseRunner());
+            string larp = AmerBackend.FindLarpRunner(null);
+            if (!string.IsNullOrEmpty(larp) && !list.Any(x => string.Equals(x, larp, StringComparison.OrdinalIgnoreCase)))
+                list.Add(larp);
             return list;
         }
 
@@ -1562,12 +1571,36 @@ namespace GarudaLauncher
                 cfg.RunnerPath = savedRunner;
             else
                 cfg.RunnerPath = runners.Count > 0 ? runners[0] : DefaultReleaseRunner();
+            cfg.EngineChoice = Get(m, "GARUDA_ENGINE_CHOICE", "garuda").Trim().ToLowerInvariant();
+            if (cfg.EngineChoice != "larp") cfg.EngineChoice = "garuda";
+            cfg.LarpRunnerPath = Get(m, "GARUDA_LARP_RUNNER", "").Trim();
+            if (string.IsNullOrEmpty(cfg.LarpRunnerPath) || !File.Exists(cfg.LarpRunnerPath))
+                cfg.LarpRunnerPath = AmerBackend.FindLarpRunner(cfg.LarpRunnerPath) ?? "";
+
             string amerRunner = AmerBackend.FindRunner(Get(m, AmerBackend.RunnerKey, ""));
-            cfg.RunnerPath = amerRunner ?? DefaultReleaseRunner();
+            if (cfg.EngineChoice == "larp" && !string.IsNullOrEmpty(cfg.LarpRunnerPath) && File.Exists(cfg.LarpRunnerPath))
+                cfg.RunnerPath = cfg.LarpRunnerPath;
+            else
+            {
+                cfg.RunnerPath = amerRunner ?? DefaultReleaseRunner();
+                if (AmerBackend.IsLarpEngine(cfg.RunnerPath))
+                {
+                    cfg.EngineChoice = "larp";
+                    if (string.IsNullOrEmpty(cfg.LarpRunnerPath)) cfg.LarpRunnerPath = cfg.RunnerPath;
+                }
+            }
 
             // Mods (R1) & DLSS INT8 (M1-v2)
             cfg.ModsDisabled = GetBool(m, "GARUDA_NO_MODS", false);
             cfg.CustomModsDir = Get(m, "GARUDA_MODS_DIR", "").Trim();
+            cfg.CustomCacheDir = Get(m, "GARUDA_CACHE_DIR", "").Trim();
+            cfg.LarpCustomCacheDir = Get(m, "GARUDA_LARP_CACHE_DIR", "").Trim();
+            cfg.MusicApp = Get(m, "GARUDA_MUSIC_APP", "all").Trim().ToLowerInvariant();
+            if (cfg.MusicApp != "all" && cfg.MusicApp != "spotify" && cfg.MusicApp != "apple" && cfg.MusicApp != "ytmusic" && cfg.MusicApp != "off")
+                cfg.MusicApp = "all";
+            cfg.MusicRadio = Get(m, "GARUDA_MUSIC_RADIO", "ytmusic").Trim().ToLowerInvariant();
+            if (cfg.MusicRadio != "spotify" && cfg.MusicRadio != "apple" && cfg.MusicRadio != "ytmusic")
+                cfg.MusicRadio = "ytmusic";
             string int8 = Get(m, "GARUDA_DLSS_INT8", "off").Trim().ToLowerInvariant();
             cfg.DlssInt8 = LauncherConfig.IsValidDlssInt8(int8) ? int8 : "off";
             cfg.Ps5Pro = GetBool(m, "GARUDA_PS5PRO", false);
@@ -1781,6 +1814,30 @@ namespace GarudaLauncher
             else
                 rem.Add("GARUDA_MODS_DIR");
 
+            if (!string.IsNullOrWhiteSpace(cfg.CustomCacheDir))
+                upd["GARUDA_CACHE_DIR"] = cfg.CustomCacheDir.Trim();
+            else
+                rem.Add("GARUDA_CACHE_DIR");
+
+            if (!string.IsNullOrWhiteSpace(cfg.LarpCustomCacheDir))
+                upd["GARUDA_LARP_CACHE_DIR"] = cfg.LarpCustomCacheDir.Trim();
+            else
+                rem.Add("GARUDA_LARP_CACHE_DIR");
+
+            if (cfg.EngineChoice == "larp") upd["GARUDA_ENGINE_CHOICE"] = "larp";
+            else rem.Add("GARUDA_ENGINE_CHOICE");
+
+            if (!string.IsNullOrWhiteSpace(cfg.LarpRunnerPath))
+                upd["GARUDA_LARP_RUNNER"] = cfg.LarpRunnerPath.Trim();
+            else
+                rem.Add("GARUDA_LARP_RUNNER");
+
+            if (cfg.MusicApp != "all") upd["GARUDA_MUSIC_APP"] = cfg.MusicApp;
+            else rem.Add("GARUDA_MUSIC_APP");
+
+            if (cfg.MusicRadio != "ytmusic") upd["GARUDA_MUSIC_RADIO"] = cfg.MusicRadio;
+            else rem.Add("GARUDA_MUSIC_RADIO");
+
             if (cfg.DlssInt8 != "off")
                 upd["GARUDA_DLSS_INT8"] = cfg.DlssInt8;
             else
@@ -1970,15 +2027,38 @@ namespace GarudaLauncher
 
         public static string GetCacheDir(LauncherConfig cfg)
         {
-            if (AmerBackend.IsAmer(cfg.RunnerPath)) return AmerBackend.CacheDir(cfg.RunnerPath);
+            bool isLarp = cfg != null && (cfg.EngineChoice == "larp" || AmerBackend.IsLarpEngine(cfg.RunnerPath));
+            if (isLarp)
+            {
+                if (!string.IsNullOrWhiteSpace(cfg.LarpCustomCacheDir))
+                    return cfg.LarpCustomCacheDir.Trim().Trim('"');
+                string envLarpCache = Environment.GetEnvironmentVariable("GARUDA_LARP_CACHE_DIR");
+                if (!string.IsNullOrWhiteSpace(envLarpCache))
+                    return envLarpCache.Trim().Trim('"');
+                return AmerBackend.AutoDetectLarpCacheDir(!string.IsNullOrEmpty(cfg.LarpRunnerPath) ? cfg.LarpRunnerPath : cfg.RunnerPath);
+            }
+            if (cfg != null && !string.IsNullOrWhiteSpace(cfg.CustomCacheDir))
+                return cfg.CustomCacheDir.Trim().Trim('"');
+            string envCache = Environment.GetEnvironmentVariable("GARUDA_CACHE_DIR");
+            if (!string.IsNullOrWhiteSpace(envCache))
+                return envCache.Trim().Trim('"');
+            if (cfg != null && AmerBackend.IsAmer(cfg.RunnerPath)) return AmerBackend.CacheDir(cfg.RunnerPath);
             string nvmeBase = @"F:\project_six\runtime";
             if (Directory.Exists(nvmeBase))
             {
-                return (cfg.Console == "series-s")
+                return (cfg != null && cfg.Console == "series-s")
                     ? Path.Combine(nvmeBase, "cache_manual_seriess")
                     : Path.Combine(nvmeBase, "cache_manual");
             }
-            return Path.Combine(Paths.GarudaAppData, cfg.Console == "series-s" ? "cache_seriess" : "cache");
+            return Path.Combine(Paths.GarudaAppData, (cfg != null && cfg.Console == "series-s") ? "cache_seriess" : "cache");
+        }
+
+        public static void SetCustomCacheDirForActiveEngine(LauncherConfig cfg, string dir)
+        {
+            if (cfg == null) return;
+            bool isLarp = cfg.EngineChoice == "larp" || AmerBackend.IsLarpEngine(cfg.RunnerPath);
+            if (isLarp) cfg.LarpCustomCacheDir = (dir ?? "").Trim();
+            else cfg.CustomCacheDir = (dir ?? "").Trim();
         }
 
         public static string GetLeaveOutValue(string mode)
@@ -2164,10 +2244,73 @@ namespace GarudaLauncher
             return a;
         }
 
+        public sealed class CpuPrecompileProfile
+        {
+            public string CpuName = "CPU";
+            public int PhysicalCores = 4;
+            public int LogicalThreads = 4;
+            public double RamGb = 16;
+            public bool IsAmdGpu = false;
+            public int RecommendedJobs = 4;
+            public string PrepareMode = "balanced";
+        }
+
+        public static CpuPrecompileProfile DetectCpuPrecompileProfile(LauncherConfig cfg)
+        {
+            var p = new CpuPrecompileProfile();
+            p.LogicalThreads = Math.Max(2, Environment.ProcessorCount);
+            p.PhysicalCores = p.LogicalThreads;
+            try
+            {
+                using (var k = Registry.LocalMachine.OpenSubKey(@"HARDWARE\DESCRIPTION\System\CentralProcessor\0"))
+                    if (k != null) p.CpuName = Convert.ToString(k.GetValue("ProcessorNameString") ?? "").Trim();
+            }
+            catch { }
+            try
+            {
+                using (var s = new System.Management.ManagementObjectSearcher("SELECT NumberOfCores FROM Win32_Processor"))
+                {
+                    int c = 0;
+                    foreach (System.Management.ManagementObject o in s.Get())
+                        c += Convert.ToInt32(o["NumberOfCores"], CultureInfo.InvariantCulture);
+                    if (c > 0) p.PhysicalCores = c;
+                }
+            }
+            catch { }
+            try
+            {
+                var rep = AutoTune.Last;
+                if (rep != null && rep.Facts != null)
+                {
+                    if (rep.Facts.RamGb > 0) p.RamGb = rep.Facts.RamGb;
+                    p.IsAmdGpu = string.Equals(rep.Facts.GpuVendor, "amd", StringComparison.OrdinalIgnoreCase);
+                }
+                else
+                {
+                    using (var s = new System.Management.ManagementObjectSearcher("SELECT TotalPhysicalMemory FROM Win32_ComputerSystem"))
+                    {
+                        foreach (System.Management.ManagementObject o in s.Get())
+                        {
+                            ulong bytes = Convert.ToUInt64(o["TotalPhysicalMemory"], CultureInfo.InvariantCulture);
+                            if (bytes > 0) p.RamGb = bytes / 1073741824.0;
+                            break;
+                        }
+                    }
+                    p.IsAmdGpu = !AmerBackend.IsNvidia();
+                }
+            }
+            catch { }
+
+            int cap = p.RamGb >= 24 ? 24 : (p.RamGb >= 15 ? 12 : 6);
+            if (p.IsAmdGpu) cap = Math.Min(cap, 8);
+            p.RecommendedJobs = Math.Max(2, Math.Min(cap, p.LogicalThreads));
+            p.PrepareMode = "balanced";
+            return p;
+        }
+
         public static int RecommendedPreloadJobs()
         {
-            int cores = Environment.ProcessorCount;
-            return Math.Max(2, Math.Min(16, cores - 2));
+            return DetectCpuPrecompileProfile(null).RecommendedJobs;
         }
 
         public static string BuildArgsString(LauncherConfig cfg, GamepadLayoutConfig padLayout = null)
@@ -2383,7 +2526,7 @@ namespace GarudaLauncher
                 try { code = p.ExitCode; } catch { }
                 DisplayRefresh.Restore();   // back to the desktop's own refresh rate as soon as the game is gone
                 if (logWriter != null) { lock (logLock) { try { logWriter.Dispose(); } catch { } logWriter = null; } }
-                if (amer) CachePrefetch.StartBackground(cfg.RunnerPath);   // the game pushed the cache out of memory: warm it for the next start
+                if (amer) CachePrefetch.StartBackground(GetCacheDir(cfg));   // the game pushed the cache out of memory: warm it for the next start
                 if (onExit != null) onExit(code);
             };
 
@@ -2442,13 +2585,42 @@ namespace GarudaLauncher
             if (!File.Exists(Path.Combine(gameDir, "game_scarlett_master.exe")))
                 return null;
 
-            int jobs = RecommendedPreloadJobs();
+            var cpuProf = DetectCpuPrecompileProfile(cfg);
+            int jobs = cpuProf.RecommendedJobs;
             string cacheDir = GetCacheDir(cfg);
             Directory.CreateDirectory(cacheDir);
             bool amer = AmerBackend.IsAmer(cfg.RunnerPath);
-            string args = amer
-                ? string.Join(" ", AmerBackend.BuildArgs(cfg).Select(Quote).ToArray())
-                : string.Format(CultureInfo.InvariantCulture, "preload {0} --all --jobs {1}", Quote(gameDir), jobs);
+            bool isLarpExt = AmerBackend.IsLarpEngine(cfg.RunnerPath);
+            bool hasPrepareCmd = !isLarpExt && (AmerBackend.IsVodka(cfg.RunnerPath) || AmerBackend.HasXess(cfg.RunnerPath));
+            string consoleArg = (cfg.Console == "series-x") ? "series-x" : "series-s";
+            string args;
+            if (isLarpExt)
+            {
+                // LARP More Better uses `larp.exe precompile --cache-dir <dir>` when a recipe catalog exists, else `run` with LARP_PRELOAD=1.
+                var cacheSnap = StorageProbe.InspectShaderCache(cacheDir);
+                if (cacheSnap.LarpPackOrCatalogCount > 0)
+                {
+                    int procs = Math.Max(1, Math.Min(4, jobs / 4));
+                    int perProc = Math.Max(2, jobs / procs);
+                    args = string.Format(CultureInfo.InvariantCulture, "precompile --cache-dir {0} --procs {1} --threads {2} --tier full", Quote(cacheDir), procs, perProc);
+                }
+                else
+                {
+                    args = string.Join(" ", AmerBackend.BuildArgs(cfg).Select(Quote).ToArray());
+                }
+            }
+            else if (hasPrepareCmd)
+            {
+                args = string.Format(CultureInfo.InvariantCulture, "prepare-shaders {0} --console {1} --prepare-mode {2} --jobs {3}", Quote(gameDir), consoleArg, cpuProf.PrepareMode, jobs);
+            }
+            else if (amer)
+            {
+                args = string.Join(" ", AmerBackend.BuildArgs(cfg).Select(Quote).ToArray());
+            }
+            else
+            {
+                args = string.Format(CultureInfo.InvariantCulture, "preload {0} --all --jobs {1}", Quote(gameDir), jobs);
+            }
             bool captureConsole = (onOutput != null || onExit != null);
             var psi = new ProcessStartInfo
             {
@@ -2936,6 +3108,79 @@ namespace GarudaLauncher
             if (cfg != null && !string.IsNullOrWhiteSpace(cfg.CustomModsDir))
                 return cfg.CustomModsDir.Trim().Trim('"');
             return Paths.DefaultModsDir;
+        }
+
+        internal static string BundledMusicRoot(LauncherConfig cfg)
+        {
+            if (cfg == null || !AmerBackend.IsAmer(cfg.RunnerPath)) return null;
+            string[] roots = new[]
+            {
+                Path.Combine(Path.GetDirectoryName(Path.GetDirectoryName(Path.GetFullPath(cfg.RunnerPath))) ?? "", "music-apps"),
+                Path.Combine(Paths.RepoRoot, @"garuda_engine\music-apps"),
+                Path.Combine(Paths.GarudaAppData, @"garuda_engine\music-apps")
+            };
+            foreach (string root in roots)
+            {
+                if (string.IsNullOrEmpty(root)) continue;
+                if (Directory.Exists(Path.Combine(root, "combined")) ||
+                    (File.Exists(Path.Combine(root, "spotify", "xinput1_4.dll")) &&
+                     File.Exists(Path.Combine(root, "apple", "AppleMusicVI.asi"))))
+                    return root;
+            }
+            return null;
+        }
+
+        internal static string BundledMusicFolder(LauncherConfig cfg)
+        {
+            if (cfg.ModsDisabled || cfg.MusicApp == "off" || !string.IsNullOrWhiteSpace(cfg.CustomModsDir)) return null;
+            string root = BundledMusicRoot(cfg);
+            if (root == null) return null;
+
+            // A legacy music installation remains under the user's control. Running either
+            // bundled radio beside it can install the same radio hook twice.
+            string bin = Path.GetDirectoryName(cfg.RunnerPath);
+            string mods = Path.Combine(bin, "mods");
+            if (File.Exists(Path.Combine(mods, "vise_loader.dll")) ||
+                File.Exists(Path.Combine(mods, "AppleMusicVI.asi")) ||
+                File.Exists(Path.Combine(mods, "spotify_phone.asi")) ||
+                File.Exists(Path.Combine(mods, "vi_radio.asi")) ||
+                File.Exists(Path.Combine(mods, "ytm_radio.asi")) ||
+                File.Exists(Path.Combine(bin, "vise_core.dll"))) return null;
+
+            if (cfg.MusicApp == "all" && Directory.Exists(Path.Combine(root, "combined")))
+                return Path.Combine(root, "combined");
+            if (cfg.MusicApp == "apple" && Directory.Exists(Path.Combine(root, "apple")))
+                return Path.Combine(root, "apple");
+            if (cfg.MusicApp == "ytmusic" && Directory.Exists(Path.Combine(root, "ytmusic")))
+                return Path.Combine(root, "ytmusic");
+            if (Directory.Exists(Path.Combine(root, "spotify")))
+                return Path.Combine(root, "spotify");
+            return null;
+        }
+
+        // Uses GARUDA_* variables (never LARP_*) so VODKA's warm pipeline manifest identity stays 100% identical.
+        internal static Dictionary<string, string> BundledMusicEnv(LauncherConfig cfg)
+        {
+            var env = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            if (cfg == null) return env;
+            string folder = BundledMusicFolder(cfg);
+            if (folder == null) return env;
+            if (cfg.MusicApp == "all")
+            {
+                env["GARUDA_MUSIC_COMBINED"] = "1";
+                string radio = (cfg.MusicRadio ?? "ytmusic").Trim().ToLowerInvariant();
+                env["GARUDA_SPOTIFY_RADIO"] = (radio == "spotify") ? "1" : "0";
+                env["GARUDA_APPLE_RADIO"] = (radio == "apple") ? "1" : "0";
+            }
+            else if (cfg.MusicApp == "spotify")
+            {
+                env["GARUDA_SPOTIFY_RADIO"] = "1";
+            }
+            else if (cfg.MusicApp == "apple")
+            {
+                env["GARUDA_APPLE_RADIO"] = "1";
+            }
+            return env;
         }
 
         public static List<ModEntry> DiscoverMods(LauncherConfig cfg)
@@ -5144,6 +5389,259 @@ namespace GarudaLauncher
                 try { ChangeDisplaySettingsExReset(_switchedDevice, IntPtr.Zero, IntPtr.Zero, 0, IntPtr.Zero); } catch { }
                 _switchedDevice = null;
             }
+        }
+    }
+
+    public enum DriveMediaKind
+    {
+        Unknown = 0,
+        Ssd = 1,
+        Hdd = 2
+    }
+
+    public sealed class DriveCandidate
+    {
+        public string Root = "";
+        public string Label = "";
+        public string Bus = "";
+        public double FreeGb = 0;
+        public DriveMediaKind Media = DriveMediaKind.Unknown;
+    }
+
+    public sealed class ShaderCacheInfo
+    {
+        public string CacheDir = "";
+        public bool Exists = false;
+        public DriveMediaKind DriveKind = DriveMediaKind.Unknown;
+        public string DriveBus = "";
+        public double FreeGb = -1;
+        public int CompiledShaderCount = 0;
+        public int LarpPackOrCatalogCount = 0;
+        public bool HasWarmedPipelines = false;
+        public bool HasGameplayPipelines = false;
+    }
+
+    public static class StorageProbe
+    {
+        const uint FILE_SHARE_READ = 1;
+        const uint FILE_SHARE_WRITE = 2;
+        const uint OPEN_EXISTING = 3;
+        const uint IOCTL_STORAGE_QUERY_PROPERTY = 0x2D1400;
+
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+        static extern SafeFileHandle CreateFile(string name, uint access, uint share, IntPtr sa, uint disp, uint flags, IntPtr tmpl);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        static extern bool DeviceIoControl(SafeFileHandle h, uint code, ref STORAGE_PROPERTY_QUERY inBuf, int inSize, out DEVICE_SEEK_PENALTY_DESCRIPTOR outBuf, int outSize, out int ret, IntPtr ov);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        static extern bool DeviceIoControl(SafeFileHandle h, uint code, ref STORAGE_PROPERTY_QUERY inBuf, int inSize, byte[] outBuf, int outSize, out int ret, IntPtr ov);
+
+        [StructLayout(LayoutKind.Sequential)]
+        struct STORAGE_PROPERTY_QUERY
+        {
+            public int PropertyId;
+            public int QueryType;
+            public byte AdditionalParameters;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        struct DEVICE_SEEK_PENALTY_DESCRIPTOR
+        {
+            public uint Version;
+            public uint Size;
+            [MarshalAs(UnmanagedType.U1)]
+            public bool IncursSeekPenalty;
+        }
+
+        static string BusName(int busType)
+        {
+            switch (busType)
+            {
+                case 17: return "NVMe";
+                case 11: return "SATA";
+                case 7: return "USB";
+                case 8: return "RAID";
+                case 10: return "SAS";
+                case 3: return "ATA";
+                default: return "SSD";
+            }
+        }
+
+        public static DriveMediaKind DetectDriveMedia(string path, out string bus)
+        {
+            bus = "";
+            if (string.IsNullOrWhiteSpace(path)) return DriveMediaKind.Unknown;
+            string root;
+            try { root = Path.GetPathRoot(Path.GetFullPath(path.Trim().Trim('"'))); }
+            catch { return DriveMediaKind.Unknown; }
+            if (string.IsNullOrEmpty(root) || root.Length < 2 || root[1] != ':') return DriveMediaKind.Unknown;
+            string vol = @"\\.\" + root.Substring(0, 2);
+            DriveMediaKind kind = DriveMediaKind.Unknown;
+            try
+            {
+                using (var h = CreateFile(vol, 0, FILE_SHARE_READ | FILE_SHARE_WRITE, IntPtr.Zero, OPEN_EXISTING, 0, IntPtr.Zero))
+                {
+                    if (!h.IsInvalid)
+                    {
+                        var qSeek = new STORAGE_PROPERTY_QUERY { PropertyId = 7, QueryType = 0 };
+                        DEVICE_SEEK_PENALTY_DESCRIPTOR desc;
+                        int ret;
+                        if (DeviceIoControl(h, IOCTL_STORAGE_QUERY_PROPERTY, ref qSeek, Marshal.SizeOf(typeof(STORAGE_PROPERTY_QUERY)), out desc, Marshal.SizeOf(typeof(DEVICE_SEEK_PENALTY_DESCRIPTOR)), out ret, IntPtr.Zero))
+                        {
+                            kind = desc.IncursSeekPenalty ? DriveMediaKind.Hdd : DriveMediaKind.Ssd;
+                        }
+                        var qDev = new STORAGE_PROPERTY_QUERY { PropertyId = 0, QueryType = 0 };
+                        byte[] buf = new byte[512];
+                        if (DeviceIoControl(h, IOCTL_STORAGE_QUERY_PROPERTY, ref qDev, Marshal.SizeOf(typeof(STORAGE_PROPERTY_QUERY)), buf, buf.Length, out ret, IntPtr.Zero) && ret >= 32)
+                        {
+                            // STORAGE_DEVICE_DESCRIPTOR.BusType sits at offset 28 (int32)
+                            int bt = BitConverter.ToInt32(buf, 28);
+                            if (bt > 0) bus = BusName(bt);
+                        }
+                    }
+                }
+            }
+            catch { }
+
+            if (kind == DriveMediaKind.Unknown)
+            {
+                try
+                {
+                    char letter = char.ToUpperInvariant(root[0]);
+                    using (var ps = new System.Management.ManagementObjectSearcher(@"\\.\root\Microsoft\Windows\Storage",
+                        "SELECT DiskNumber FROM MSFT_Partition WHERE DriveLetter='" + letter + "'"))
+                    {
+                        foreach (System.Management.ManagementObject p in ps.Get())
+                        {
+                            string dn = Convert.ToString(p["DiskNumber"], CultureInfo.InvariantCulture);
+                            using (var ds = new System.Management.ManagementObjectSearcher(@"\\.\root\Microsoft\Windows\Storage",
+                                "SELECT MediaType, BusType FROM MSFT_PhysicalDisk WHERE DeviceId='" + dn + "'"))
+                            {
+                                foreach (System.Management.ManagementObject d in ds.Get())
+                                {
+                                    int mt = Convert.ToInt32(d["MediaType"], CultureInfo.InvariantCulture);
+                                    int bt = Convert.ToInt32(d["BusType"], CultureInfo.InvariantCulture);
+                                    if (mt == 3) kind = DriveMediaKind.Hdd;
+                                    else if (mt == 4 || mt == 5) kind = DriveMediaKind.Ssd;
+                                    if (string.IsNullOrEmpty(bus) && bt > 0) bus = BusName(bt);
+                                    break;
+                                }
+                            }
+                            break;
+                        }
+                    }
+                }
+                catch { }
+            }
+            if (kind == DriveMediaKind.Hdd && string.IsNullOrEmpty(bus)) bus = "HDD";
+            if (kind == DriveMediaKind.Ssd && string.IsNullOrEmpty(bus)) bus = "SSD";
+            return kind;
+        }
+
+        public static List<DriveCandidate> ListSsdDrives()
+        {
+            var list = new List<DriveCandidate>();
+            try
+            {
+                foreach (var di in DriveInfo.GetDrives())
+                {
+                    try
+                    {
+                        if (!di.IsReady || di.DriveType != DriveType.Fixed) continue;
+                        string bus;
+                        var kind = DetectDriveMedia(di.RootDirectory.FullName, out bus);
+                        if (kind != DriveMediaKind.Ssd) continue;
+                        list.Add(new DriveCandidate
+                        {
+                            Root = di.RootDirectory.FullName,
+                            Label = string.IsNullOrWhiteSpace(di.VolumeLabel) ? "Local Disk" : di.VolumeLabel,
+                            Bus = string.IsNullOrEmpty(bus) ? "SSD" : bus,
+                            FreeGb = di.AvailableFreeSpace / 1073741824.0,
+                            Media = kind
+                        });
+                    }
+                    catch { }
+                }
+            }
+            catch { }
+            list.Sort(delegate(DriveCandidate a, DriveCandidate b)
+            {
+                bool aNvme = string.Equals(a.Bus, "NVMe", StringComparison.OrdinalIgnoreCase);
+                bool bNvme = string.Equals(b.Bus, "NVMe", StringComparison.OrdinalIgnoreCase);
+                if (aNvme != bNvme) return aNvme ? -1 : 1;
+                return b.FreeGb.CompareTo(a.FreeGb);
+            });
+            return list;
+        }
+
+        public static string RecommendedSsdCacheDir(string currentCacheDir, bool isLarp = false)
+        {
+            var ssds = ListSsdDrives();
+            if (ssds.Count == 0) return "";
+            // Prefer an SSD with >= 20 GB free (NVMe first), else the SSD with the most free space.
+            var pick = ssds.FirstOrDefault(d => d.FreeGb >= 20.0) ?? ssds[0];
+            return Path.Combine(pick.Root, isLarp ? "LarpCache" : "GarudaCache");
+        }
+
+        public static ShaderCacheInfo InspectShaderCache(string cacheDir)
+        {
+            var info = new ShaderCacheInfo { CacheDir = cacheDir ?? "" };
+            if (string.IsNullOrWhiteSpace(cacheDir)) return info;
+            try
+            {
+                string bus;
+                info.DriveKind = DetectDriveMedia(cacheDir, out bus);
+                info.DriveBus = bus;
+                string root = Path.GetPathRoot(Path.GetFullPath(cacheDir));
+                if (!string.IsNullOrEmpty(root))
+                    info.FreeGb = new DriveInfo(root).AvailableFreeSpace / 1073741824.0;
+            }
+            catch { }
+            try
+            {
+                info.Exists = Directory.Exists(cacheDir);
+                if (!info.Exists) return info;
+                string shadersDir = Path.Combine(cacheDir, "shaders");
+                if (Directory.Exists(shadersDir))
+                {
+                    int count = 0;
+                    foreach (string sub in Directory.EnumerateDirectories(shadersDir))
+                    {
+                        string name = Path.GetFileName(sub);
+                        if (name != null && name.Length == 2)
+                        {
+                            try { count += Directory.EnumerateFiles(sub).Count(); } catch { }
+                        }
+                    }
+                    info.CompiledShaderCount = count;
+                    try
+                    {
+                        info.HasWarmedPipelines = Directory.EnumerateFiles(shadersDir, "warmed-pipelines-v1-*.bin").Any();
+                    }
+                    catch { }
+                }
+                string pipesDir = Path.Combine(cacheDir, "pipelines");
+                if (Directory.Exists(pipesDir))
+                {
+                    info.HasGameplayPipelines = File.Exists(Path.Combine(pipesDir, "created-pipelines.bin"))
+                        || File.Exists(Path.Combine(pipesDir, "created-shaders.bin"));
+                    try
+                    {
+                        int packs = 0;
+                        foreach (string f in Directory.EnumerateFiles(pipesDir))
+                        {
+                            string fn = Path.GetFileName(f).ToLowerInvariant();
+                            if (fn.EndsWith(".pack") || fn.Contains("recipe") || fn.Contains("catalog") || fn.EndsWith(".vicpsos2"))
+                                packs++;
+                        }
+                        info.LarpPackOrCatalogCount = packs;
+                    }
+                    catch { }
+                }
+            }
+            catch { }
+            return info;
         }
     }
 }

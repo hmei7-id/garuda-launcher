@@ -46,7 +46,7 @@ namespace GarudaLauncher
     public static class Updater
     {
         /// <summary>This build's version; the release tag is "v" + this.</summary>
-        public const string Version = "0.0.6";
+        public const string Version = "0.0.7";
         public const string DefaultRepo = "hmei7-id/garuda-launcher";
         const string ZipSuffix = "-win64.zip";
         /// <summary>Public half of the release signing key (RSA-3072).</summary>
@@ -410,6 +410,12 @@ namespace GarudaLauncher
         {
             string r = rel.Replace('\\', '/').ToLowerInvariant();
             if (r.StartsWith("garuda_engine/cache/")) return true;
+            if (r == "garuda_engine/music-apps/spotify/plugins/vi_radio.toml" ||
+                r == "garuda_engine/music-apps/apple/applemusicvi/vi_radio.toml" ||
+                r == "garuda_engine/music-apps/ytmusic/plugins/ytm_radio.toml" ||
+                r == "garuda_engine/music-apps/combined/plugins/vi_radio.toml" ||
+                r == "garuda_engine/music-apps/combined/plugins/ytm_radio.toml" ||
+                r == "garuda_engine/music-apps/combined/applemusicvi/vi_radio.toml") return true;
             if (r == "garuda_engine/bin/bindings.ini" || r == "garuda_engine/bin/imgui.ini") return true;
             if (r.StartsWith("garuda_engine/bin/mods/garudamod/") && r.EndsWith(".ini")
                 && !r.StartsWith("garuda_engine/bin/mods/garudamod/locales/") && !r.StartsWith("garuda_engine/bin/mods/garudamod/themes/"))

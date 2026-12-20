@@ -77,6 +77,10 @@ namespace GarudaLauncher
             Add("at_disk_ok", "{0} GB kosong di drive cache ({1}).", "{0} GB free on the cache drive ({1}).");
             Add("at_disk_low", "Hanya {0} GB kosong di drive cache ({1}): sisakan minimal 20 GB agar cache shader dan pagefile bisa tumbuh.",
                 "Only {0} GB free on the cache drive ({1}): keep at least 20 GB free so the shader cache and pagefile can grow.");
+            Add("at_chk_cache_ssd", "Jenis drive folder cache (SSD vs HDD)", "Cache folder drive type (SSD vs HDD)");
+            Add("at_cache_ssd_ok", "Folder cache berada di SSD ({0}): {1}.", "Cache folder is on an SSD ({0}): {1}.");
+            Add("at_cache_hdd_bad", "Folder cache berada di HDD ({0})! Harus pindah ke SSD agar shader cache cepat dan tidak stutter.", "Cache folder is on an HDD ({0})! Switch to an SSD for fast shader loading without stutter.");
+            Add("at_fix_cache_ssd", "Pindah ke SSD", "Move to SSD");
 
             Add("at_chk_memory", "RAM dan pagefile", "RAM and pagefile");
             Add("at_mem_ok", "RAM {0} GB, batas commit {1} GB.", "RAM {0} GB, commit limit {1} GB.");

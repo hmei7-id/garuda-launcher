@@ -1,15 +1,51 @@
 ## Install or update
 
-**Garuda-Launcher-{{version}}-win64.zip** contains the Windows launcher and engine, artwork, optional mods and the Indonesian subtitle pack.
+**Garuda-Launcher-{{version}}-win64.zip** contains the Windows launcher and engine, artwork, optional mods (including the combined Spotify + Apple Music + YouTube Music bundle), and the Indonesian subtitle pack.
 
-1. **Fresh or manual installation.** Extract the whole ZIP to a writable folder. Open **Garuda-Launcher.exe** from the extracted folder and select your game folder if needed.
-2. **Automatic update.** Close the game, then open your existing **Garuda-Launcher.exe**. It downloads and verifies the latest **-win64.zip**. Use **Home → Check for Updates** if needed. Use this method to keep the installed shader cache and mod settings.
-3. Check the installed version under **Tools & Saves → Launcher Update**.
+### Update from v0.0.3 – v0.0.6 to v{{version}} WITHOUT recompiling shaders
 
-## Instalasi dan update
+Your existing shader cache is **100% compatible** with v{{version}} (`garuda.exe`, `garuda-adl.exe`, `garuda-generic.exe`, and `shader-replace/` are byte-for-byte identical, and `garuda_engine/cache/` is never included in the ZIP).
 
-**Garuda-Launcher-{{version}}-win64.zip** berisi launcher dan engine Windows, aset tampilan, mod opsional, dan subtitle Indonesia.
+**Method A — Automatic Update (Recommended):**
+1. Close the game if it is running.
+2. Open your existing **Garuda-Launcher.exe** (`v0.0.3`–`v0.0.6`).
+3. Click **Home → Check for Updates** (or **Tools & Saves → Launcher Update → Update Now**). The updater downloads, verifies the RSA signature, preserves `garuda_engine/cache/` and your CPU engine build (`garuda-adl.exe`), and restarts into v{{version}}.
+4. Launch the game — **0 shaders need recompiling**.
 
-1. **Instalasi baru atau manual.** Ekstrak seluruh ZIP ke folder yang dapat ditulisi. Buka **Garuda-Launcher.exe** dari folder hasil ekstrak dan pilih folder game bila diperlukan.
-2. **Update otomatis.** Tutup game, lalu buka **Garuda-Launcher.exe** yang sudah terpasang. Launcher mengunduh dan memverifikasi **-win64.zip** terbaru. Gunakan **Beranda → Cek Update** bila perlu. Cara ini mempertahankan cache shader dan pengaturan mod yang sudah terpasang.
-3. Periksa versi yang terpasang di **Backup & Alat → Update Launcher**.
+**Method B — Manual Overwrite with `Garuda-Launcher-{{version}}-win64.zip`:**
+1. Close both the game and **Garuda-Launcher.exe**.
+2. **Do NOT delete** your existing `Garuda-Launcher\garuda_engine\cache` folder!
+3. Extract `Garuda-Launcher-{{version}}-win64.zip` directly over your existing `Garuda-Launcher` parent folder and choose **Replace all** when Windows prompts. (The ZIP does not contain `garuda_engine/cache/`, so your compiled shaders remain untouched.)
+4. Open the updated **Garuda-Launcher.exe**. If you previously installed the Alder Lake+ CPU build (`garuda-adl.exe`) via **Auto Setting**, open **Auto Setting** and re-apply the Alder Lake+ build if prompted so your exact warm pipeline manifest is reused.
+5. *(Optional — Moving cache from HDD to SSD without recompiling)*: If the launcher warns that your cache folder is on an HDD, first **copy** your existing `garuda_engine\cache` folder onto an SSD (for example `D:\GarudaCache` or `F:\GarudaCache`), then select that SSD folder in **Settings → Game & Paths → Choose Cache Folder**. All compiled shaders are reused immediately with **0 recompile**.
+
+### Fresh installation
+1. Extract **Garuda-Launcher-{{version}}-win64.zip** to a writable folder on an **SSD** (such as `D:\Garuda-Launcher`).
+2. Open **Garuda-Launcher.exe** and select your game folder (`game_scarlett_master.exe`) if needed.
+3. Click **Prepare Shaders** (auto-detects your CPU cores/threads and only compiles shaders not yet in cache), then click **Play Now**.
+
+---
+
+## Instalasi dan Tutorial Update v0.0.3 – v0.0.6 ke v{{version}} TANPA Recompile Ulang Shader
+
+**Garuda-Launcher-{{version}}-win64.zip** berisi launcher dan engine Windows, aset tampilan, mod opsional (termasuk gabungan Spotify + Apple Music + YouTube Music), dan paket subtitle Indonesia.
+
+Cache shader Anda dari **v0.0.3, v0.0.4, v0.0.5, maupun v0.0.6** **100% kompatibel** dengan v{{version}} karena file engine (`garuda.exe`, `garuda-adl.exe`, `garuda-generic.exe`) dan `shader-replace/` identik 100%, serta folder `garuda_engine/cache/` **tidak pernah** ada di dalam ZIP.
+
+**Cara A — Update Otomatis dari Launcher (Disarankan):**
+1. Tutup game jika sedang berjalan.
+2. Buka **Garuda-Launcher.exe** lama Anda (`v0.0.3`–`v0.0.6`).
+3. Klik **Beranda → Cek Update** (atau **Backup & Alat → Update Launcher → Update Sekarang**). Updater akan mengunduh, memverifikasi tanda tangan digital, mempertahankan folder `garuda_engine/cache/` serta build CPU engine Anda, lalu membuka v{{version}}.
+4. Langsung mainkan — **tidak perlu recompile ulang shader**.
+
+**Cara B — Timpa Manual dengan `Garuda-Launcher-{{version}}-win64.zip` (dari v0.0.3 ke v{{version}}):**
+1. Pastikan game dan **Garuda-Launcher.exe** sudah ditutup sepenuhnya.
+2. **JANGAN hapus** folder `Garuda-Launcher\garuda_engine\cache` yang sudah ada!
+3. Ekstrak `Garuda-Launcher-{{version}}-win64.zip` menimpa langsung ke folder `Garuda-Launcher` lama Anda, lalu pilih **Replace / Timpa semua file** saat diminta Windows. (ZIP tidak menyertakan `garuda_engine/cache/`, jadi semua shader tercompile Anda tetap utuh!)
+4. Buka **Garuda-Launcher.exe** yang baru. Jika sebelumnya di v0.0.3 Anda memakai build CPU **Alder Lake+** (`garuda-adl.exe`) lewat Auto Setting, buka **Auto Setting** untuk memastikan build Alder Lake+ tetap aktif agar manifest pipeline hangat langsung terpakai tanpa rebuild.
+5. *(Opsional — Pindah folder cache dari HDD ke SSD tanpa recompile)*: Jika launcher mendeteksi folder cache ada di HDD, **salin (copy)** dulu folder `garuda_engine\cache` yang sudah ada ke SSD (misalnya `F:\GarudaCache`), lalu pilih folder SSD tersebut di **Pengaturan → Game & Path → Pilih Folder Cache**. Semua shader lama otomatis terdeteksi dan langsung dipakai tanpa compile ulang!
+
+### Instalasi baru
+1. Ekstrak **Garuda-Launcher-{{version}}-win64.zip** ke folder di **SSD** (misalnya `D:\Garuda-Launcher`).
+2. Buka **Garuda-Launcher.exe** dan pilih folder game (`game_scarlett_master.exe`) bila diperlukan.
+3. Klik **Prepare Shaders** (otomatis mendeteksi CPU agar compile cepat dan hanya mengcompile shader yang belum ada), lalu klik **MAIN SEKARANG**.

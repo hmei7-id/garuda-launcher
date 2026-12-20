@@ -143,7 +143,7 @@ namespace GarudaLauncher
 
             if (doPrefetch)
             {
-                string cache = AmerBackend.CacheDir(cfg.RunnerPath);
+                string cache = CoreServices.GetCacheDir(cfg);
                 bool ran = CachePrefetch.Run(cache, 6);
                 Console.WriteLine("RUNNER=" + cfg.RunnerPath);
                 Console.WriteLine("PREFETCH=" + (ran ? CachePrefetch.LastResult : "busy") + " CACHE=" + cache);
@@ -291,7 +291,13 @@ namespace GarudaLauncher
                 }
                 Console.WriteLine("LANG=" + cfg.Language);
                 Console.WriteLine("RUNNER=" + cfg.RunnerPath);
-                Console.WriteLine("CACHE=" + CoreServices.GetCacheDir(cfg));
+                string resolvedCache = CoreServices.GetCacheDir(cfg);
+                string cacheBus;
+                var cacheMedia = StorageProbe.DetectDriveMedia(resolvedCache, out cacheBus);
+                var cpuProf = CoreServices.DetectCpuPrecompileProfile(cfg);
+                Console.WriteLine("CACHE=" + resolvedCache);
+                Console.WriteLine("CACHE_DRIVE=" + cacheMedia.ToString().ToUpperInvariant() + (string.IsNullOrEmpty(cacheBus) ? "" : " (" + cacheBus + ")"));
+                Console.WriteLine("PRECOMPILE_CPU=" + cpuProf.CpuName + " (" + cpuProf.PhysicalCores + "C/" + cpuProf.LogicalThreads + "T) JOBS=" + cpuProf.RecommendedJobs);
                 Console.WriteLine("DATA_DIR=" + Paths.DataDir);
                 Console.WriteLine("SETTINGS_INI=" + Paths.TitleSettingsFile);
                 Console.WriteLine("PERF_MODE=" + cfg.PerfMode);
@@ -858,6 +864,28 @@ namespace GarudaLauncher
         private readonly object _logLock = new object();
         private readonly List<ConsoleLogEntry> _consoleLogs = new List<ConsoleLogEntry>();
         private string _consoleFilter = "all"; // "all" | "info" | "warn" | "error"
+
+        // Shader cache inspection & live Precompile UI state
+        private ShaderCacheInfo _cacheInfo = null;
+        private string _precompileCpuSummary = "";
+        private string _precompilePhaseText = "";
+        private string _precompileSummaryText = "";
+        private bool _precompileFinished = false;
+        private bool _precompileOk = true;
+        private int _precompileFilesScanned = 0;
+        private int _precompileUniqueFound = 0;
+        private int _precompileDone = 0;
+        private int _precompileTotal = 0;
+        private int _precompileCachedHits = 0;
+        private int _precompileNewTranslated = 0;
+        private int _precompilePipesReused = 0;
+        private int _precompilePipesCreated = 0;
+        private Border _precompileCard = null;
+        private TextBlock _precompileCpuTxt = null;
+        private TextBlock _precompilePhaseTxt = null;
+        private TextBlock _precompileDetailTxt = null;
+        private ProgressBar _precompileBar = null;
+        private Button _precompileCancelBtn = null;
         private string _consoleSearch = "";
         private bool _consoleAutoScroll = true;
         private StackPanel _consoleOutputPanel = null;
@@ -940,7 +968,8 @@ namespace GarudaLauncher
             _runtimesChecked = true;
             _bindings = BindingsStore.CreateDefaults();
             BindingsStore.Load(_bindings, out _sensitivity);
-            if (string.IsNullOrEmpty(shotDir)) CachePrefetch.StartBackground(_cfg.RunnerPath);
+            if (string.IsNullOrEmpty(shotDir)) CachePrefetch.StartBackground(CoreServices.GetCacheDir(_cfg));
+            RefreshShaderCacheInfoAsync();
             DriverCacheSync.Finished += OnDriverCacheSyncFinished;
             if (string.IsNullOrEmpty(shotDir)) DriverCacheSync.StartBackground(_cfg.RunnerPath);   // the GPU may have changed identity since the last start
             StartAutoTune(!string.IsNullOrEmpty(shotDir), freshInstall);
@@ -995,6 +1024,7 @@ namespace GarudaLauncher
             _statusTickTimer.Tick += delegate
             {
                 if (_activeTab == "diagnostics" || IsProcessRunning()) SampleLiveVramTick();
+                if (IsProcessRunning() && _activeKind == "shaders") UpdatePrecompileUiLive();
                 UpdateBottomActionBar();
             };
             _statusTickTimer.Start();
@@ -1171,9 +1201,16 @@ namespace GarudaLauncher
             {
                 TimeSpan el = DateTime.UtcNow - _activeStartUtc;
                 string dur = string.Format(CultureInfo.InvariantCulture, "{0:00}:{1:00}", (int)el.TotalMinutes, el.Seconds);
-                return (_activeKind == "shaders")
-                    ? TF("st_bar_preloading", dur)
-                    : TF("st_bar_running", dur);
+                if (_activeKind == "shaders")
+                {
+                    if (_precompileTotal > 0)
+                    {
+                        double pct = Math.Min(100.0, (_precompileDone * 100.0) / Math.Max(1, _precompileTotal));
+                        return TF("st_bar_preloading_pct", pct, _precompileDone, _precompileTotal, dur);
+                    }
+                    return TF("st_bar_preloading", dur);
+                }
+                return TF("st_bar_running", dur);
             }
             if (_runtimeBusy) return T("st_bar_installing");
             if (_updateState == "installing") return T("upd_installing");
@@ -2312,6 +2349,7 @@ namespace GarudaLauncher
             }
 
             if (WaitForDriverCacheSync()) return;
+            if (!EnsureCacheNotOnHdd(true)) return;
             if (!EnsureNvShaderHeapBeforeStart()) return;
 
             _lastRunFailed = false;
@@ -2377,6 +2415,381 @@ namespace GarudaLauncher
             catch (Exception ex) { AppendConsoleLog("stderr", "F10 sync: " + ex.Message); }
         }
 
+        private void RefreshShaderCacheInfoAsync()
+        {
+            string dir = CoreServices.GetCacheDir(_cfg);
+            var th = new System.Threading.Thread(delegate()
+            {
+                var info = StorageProbe.InspectShaderCache(dir);
+                Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(delegate
+                {
+                    _cacheInfo = info;
+                    if (_activeTab == "home" || (_activeTab == "settings" && _settingsSubTab == "paths"))
+                        SwitchTab(_activeTab);
+                }));
+            });
+            th.IsBackground = true;
+            th.Name = "garuda-cache-inspect";
+            th.Start();
+        }
+
+        private bool _larpInstalling = false;
+
+        private string FormatCacheShaderBadge(ShaderCacheInfo info)
+        {
+            if (info == null) return T("cache_shaders_empty");
+            bool isLarp = _cfg.EngineChoice == "larp" || AmerBackend.IsLarpEngine(_cfg.RunnerPath);
+            if (isLarp && info.LarpPackOrCatalogCount > 0)
+                return TF("cache_larp_pack_compiled", info.CompiledShaderCount, info.LarpPackOrCatalogCount);
+            if (info.CompiledShaderCount > 0)
+                return TF("cache_shaders_compiled", info.CompiledShaderCount);
+            return T("cache_shaders_empty");
+        }
+
+        private void ApplyEngineChoice(string choice)
+        {
+            choice = (choice == "larp") ? "larp" : "garuda";
+            _cfg.EngineChoice = choice;
+            if (choice == "larp")
+            {
+                string larp = AmerBackend.FindLarpRunner(_cfg.LarpRunnerPath);
+                if (!string.IsNullOrEmpty(larp) && File.Exists(larp))
+                {
+                    _cfg.LarpRunnerPath = larp;
+                    _cfg.RunnerPath = larp;
+                }
+            }
+            else
+            {
+                _cfg.RunnerPath = AmerBackend.FindPerformanceRunner() ?? CoreServices.DefaultReleaseRunner();
+            }
+            _sys = CoreServices.ProbeSystem(_cfg.RunnerPath);
+            CoreServices.SaveConfig(_cfg, _padLayout);
+            _cacheInfo = StorageProbe.InspectShaderCache(CoreServices.GetCacheDir(_cfg));
+            CachePrefetch.StartBackground(CoreServices.GetCacheDir(_cfg));
+            SwitchTab(_activeTab);
+            UpdateBottomActionBar();
+            SetStatus(AmerBackend.EngineDisplayName(_cfg.RunnerPath) + " • " + CoreServices.GetCacheDir(_cfg), Theme.AccentCyan);
+        }
+
+        private void BrowseLarpExeInteractive()
+        {
+            using (var dlg = new System.Windows.Forms.OpenFileDialog())
+            {
+                dlg.Title = T("eng_larp_btn_browse");
+                dlg.Filter = "LARP Engine (larp*.exe)|larp*.exe|Executable (*.exe)|*.exe";
+                if (!string.IsNullOrEmpty(_cfg.LarpRunnerPath) && File.Exists(_cfg.LarpRunnerPath))
+                    dlg.InitialDirectory = Path.GetDirectoryName(_cfg.LarpRunnerPath);
+                if (dlg.ShowDialog() != System.Windows.Forms.DialogResult.OK) return;
+                _cfg.LarpRunnerPath = dlg.FileName;
+                ApplyEngineChoice("larp");
+            }
+        }
+
+        private void StartDownloadLarpEngine()
+        {
+            if (_larpInstalling) return;
+            _larpInstalling = true;
+            SetStatus(TF("eng_larp_downloading", "0%"), Theme.AccentCyan);
+            string garudaRunner = AmerBackend.FindPerformanceRunner() ?? _cfg.RunnerPath;
+            var th = new System.Threading.Thread(delegate()
+            {
+                string err;
+                string exe = AmerBackend.DownloadAndInstallLarp(garudaRunner, delegate(string pct)
+                {
+                    Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(delegate
+                    {
+                        SetStatus(TF("eng_larp_downloading", pct), Theme.AccentCyan);
+                    }));
+                }, out err);
+                Dispatcher.BeginInvoke(DispatcherPriority.Normal, new Action(delegate
+                {
+                    _larpInstalling = false;
+                    if (!string.IsNullOrEmpty(exe))
+                    {
+                        _cfg.LarpRunnerPath = exe;
+                        ApplyEngineChoice("larp");
+                        SetStatus(TF("eng_larp_installed", exe), Theme.AccentGreen);
+                        MessageBox.Show(this, TF("eng_larp_installed", exe), "Garuda Launcher", MessageBoxButton.OK, MessageBoxImage.Information);
+                    }
+                    else
+                    {
+                        SetStatus(TF("eng_larp_err", err), Theme.AccentRed);
+                        MessageBox.Show(this, TF("eng_larp_err", err), "Garuda Launcher", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    }
+                }));
+            });
+            th.IsBackground = true;
+            th.Name = "garuda-larp-download";
+            th.Start();
+        }
+
+        private bool SwitchCacheToRecommendedSsd()
+        {
+            bool isLarp = _cfg.EngineChoice == "larp" || AmerBackend.IsLarpEngine(_cfg.RunnerPath);
+            string ssdDir = StorageProbe.RecommendedSsdCacheDir(CoreServices.GetCacheDir(_cfg), isLarp);
+            if (string.IsNullOrEmpty(ssdDir)) return false;
+            try { Directory.CreateDirectory(ssdDir); } catch { }
+            CoreServices.SetCustomCacheDirForActiveEngine(_cfg, ssdDir);
+            CoreServices.SaveConfig(_cfg, _padLayout);
+            _cacheInfo = StorageProbe.InspectShaderCache(ssdDir);
+            SetStatus(TF("cache_switched_ssd", ssdDir), Theme.AccentGreen);
+            SwitchTab(_activeTab);
+            return true;
+        }
+
+        private bool EnsureCacheNotOnHdd(bool interactive)
+        {
+            string dir = CoreServices.GetCacheDir(_cfg);
+            string bus;
+            var media = StorageProbe.DetectDriveMedia(dir, out bus);
+            if (media != DriveMediaKind.Hdd) return true;
+            var ssds = StorageProbe.ListSsdDrives();
+            if (!interactive) return ssds.Count == 0;
+            if (ssds.Count == 0)
+            {
+                MessageBox.Show(this, TF("cache_hdd_reject_nossd", dir), "Garuda Launcher", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return true;
+            }
+            string rec = StorageProbe.RecommendedSsdCacheDir(dir, _cfg.EngineChoice == "larp" || AmerBackend.IsLarpEngine(_cfg.RunnerPath));
+            var ans = MessageBox.Show(this, TF("cache_hdd_gate_prompt", dir, rec), "Garuda Launcher", MessageBoxButton.YesNo, MessageBoxImage.Warning);
+            if (ans == MessageBoxResult.Yes)
+                return SwitchCacheToRecommendedSsd();
+            _settingsSubTab = "paths";
+            SwitchTab("settings");
+            return false;
+        }
+
+        private void PickCacheFolderInteractive()
+        {
+            string current = CoreServices.GetCacheDir(_cfg);
+            using (var dlg = new System.Windows.Forms.FolderBrowserDialog())
+            {
+                dlg.Description = T("cache_folder_title");
+                dlg.SelectedPath = Directory.Exists(current) ? current : (StorageProbe.ListSsdDrives().Select(d => d.Root).FirstOrDefault() ?? @"C:\");
+                if (dlg.ShowDialog() != System.Windows.Forms.DialogResult.OK) return;
+                string chosen = dlg.SelectedPath.Trim();
+                string bus;
+                var media = StorageProbe.DetectDriveMedia(chosen, out bus);
+                if (media == DriveMediaKind.Hdd)
+                {
+                    var ssds = StorageProbe.ListSsdDrives();
+                    if (ssds.Count > 0)
+                    {
+                        string ssdList = string.Join("\n", ssds.Select(d => string.Format(CultureInfo.InvariantCulture, "  • {0} ({1}, {2:0.0} GB free)", d.Root, d.Bus, d.FreeGb)).ToArray());
+                        string rec = StorageProbe.RecommendedSsdCacheDir(chosen, _cfg.EngineChoice == "larp" || AmerBackend.IsLarpEngine(_cfg.RunnerPath));
+                        var res = MessageBox.Show(this, TF("cache_hdd_reject", chosen, ssdList, rec), "Garuda Launcher", MessageBoxButton.OKCancel, MessageBoxImage.Warning);
+                        if (res == MessageBoxResult.OK)
+                            SwitchCacheToRecommendedSsd();
+                        return;
+                    }
+                    MessageBox.Show(this, TF("cache_hdd_reject_nossd", chosen), "Garuda Launcher", MessageBoxButton.OK, MessageBoxImage.Warning);
+                }
+                try { Directory.CreateDirectory(chosen); } catch { }
+                CoreServices.SetCustomCacheDirForActiveEngine(_cfg, chosen);
+                CoreServices.SaveConfig(_cfg, _padLayout);
+                _cacheInfo = StorageProbe.InspectShaderCache(chosen);
+                SetStatus(TF("cache_switched_ssd", chosen), Theme.AccentGreen);
+                SwitchTab(_activeTab);
+            }
+        }
+
+        private void ParsePrecompileOutput(string line)
+        {
+            if (string.IsNullOrEmpty(line)) return;
+            var mScan = System.Text.RegularExpressions.Regex.Match(line, @"files scanned:\s*(\d+),\s*unique shaders:\s*(\d+),\s*processed:\s*(\d+)", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            if (mScan.Success)
+            {
+                int f, u, pr;
+                int.TryParse(mScan.Groups[1].Value, out f);
+                int.TryParse(mScan.Groups[2].Value, out u);
+                int.TryParse(mScan.Groups[3].Value, out pr);
+                _precompileFilesScanned = f;
+                _precompileUniqueFound = u;
+                _precompileDone = pr;
+                _precompilePhaseText = TF("prep_phase_scan", f, u, pr);
+                Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(UpdatePrecompileUiLive));
+                return;
+            }
+            var mProg = System.Text.RegularExpressions.Regex.Match(line, @"^PROGRESS\s+(\d+)\s*/\s*(\d+)", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            if (mProg.Success)
+            {
+                int done, total;
+                int.TryParse(mProg.Groups[1].Value, out done);
+                int.TryParse(mProg.Groups[2].Value, out total);
+                _precompileDone = done;
+                _precompileTotal = total;
+                Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(UpdatePrecompileUiLive));
+                return;
+            }
+            var mPipes = System.Text.RegularExpressions.Regex.Match(line, @"^pipelines\s+(\d+)\s+reused,\s*(\d+)\s+created", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            if (mPipes.Success)
+            {
+                int.TryParse(mPipes.Groups[1].Value, out _precompilePipesReused);
+                int.TryParse(mPipes.Groups[2].Value, out _precompilePipesCreated);
+                return;
+            }
+            var mDone = System.Text.RegularExpressions.Regex.Match(line, @"^prepared\s+(\d+)/(\d+)\s+shaders\s+\((\d+)\s+cached,\s*(\d+)\s+newly translated,\s*(\d+)\s+pipelines", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            if (mDone.Success)
+            {
+                int okCount, tot, hits, misses, pipes;
+                int.TryParse(mDone.Groups[1].Value, out okCount);
+                int.TryParse(mDone.Groups[2].Value, out tot);
+                int.TryParse(mDone.Groups[3].Value, out hits);
+                int.TryParse(mDone.Groups[4].Value, out misses);
+                int.TryParse(mDone.Groups[5].Value, out pipes);
+                _precompileDone = tot;
+                _precompileTotal = tot;
+                _precompileCachedHits = hits;
+                _precompileNewTranslated = misses;
+                if (misses == 0 && _precompilePipesCreated == 0)
+                    _precompileSummaryText = TF("prep_done_uptodate", hits);
+                else
+                    _precompileSummaryText = TF("prep_done_compiled", misses, hits, pipes);
+                Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(UpdatePrecompileUiLive));
+            }
+        }
+
+        private void UpdatePrecompileUiLive()
+        {
+            bool running = IsProcessRunning() && _activeKind == "shaders";
+            if (_precompileCard == null) return;
+            _precompileCard.Visibility = (running || _precompileFinished) ? Visibility.Visible : Visibility.Collapsed;
+            if (_precompileCpuTxt != null) _precompileCpuTxt.Text = _precompileCpuSummary ?? "";
+            if (_precompileCancelBtn != null) _precompileCancelBtn.Visibility = running ? Visibility.Visible : Visibility.Collapsed;
+            if (running)
+            {
+                TimeSpan el = DateTime.UtcNow - _activeStartUtc;
+                string dur = string.Format(CultureInfo.InvariantCulture, "{0:00}:{1:00}", (int)el.TotalMinutes, el.Seconds);
+                if (_precompileTotal > 0)
+                {
+                    double pct = Math.Min(100.0, (_precompileDone * 100.0) / Math.Max(1, _precompileTotal));
+                    if (_precompileBar != null) { _precompileBar.IsIndeterminate = false; _precompileBar.Minimum = 0; _precompileBar.Maximum = 100; _precompileBar.Value = pct; }
+                    if (_precompilePhaseTxt != null) _precompilePhaseTxt.Text = TF("prep_phase_compile", _precompileDone, _precompileTotal, pct, dur);
+                }
+                else
+                {
+                    if (_precompileBar != null) { _precompileBar.IsIndeterminate = true; }
+                    if (_precompilePhaseTxt != null) _precompilePhaseTxt.Text = string.IsNullOrEmpty(_precompilePhaseText) ? T("prep_phase_init") : (_precompilePhaseText + " • " + dur);
+                }
+                if (_precompileDetailTxt != null && _cacheInfo != null)
+                {
+                    _precompileDetailTxt.Text = _cacheInfo.CompiledShaderCount > 0
+                        ? TF("cache_shaders_compiled", _cacheInfo.CompiledShaderCount)
+                        : T("cache_shaders_empty");
+                }
+            }
+            else if (_precompileFinished)
+            {
+                if (_precompileBar != null)
+                {
+                    _precompileBar.IsIndeterminate = false;
+                    _precompileBar.Minimum = 0; _precompileBar.Maximum = 100;
+                    _precompileBar.Value = _precompileOk ? 100 : Math.Min(100.0, _precompileTotal > 0 ? (_precompileDone * 100.0) / _precompileTotal : 0);
+                    _precompileBar.Foreground = _precompileOk ? Theme.AccentGreen : Theme.AccentRed;
+                }
+                if (_precompilePhaseTxt != null)
+                {
+                    _precompilePhaseTxt.Text = _precompileSummaryText;
+                    _precompilePhaseTxt.Foreground = _precompileOk ? Theme.AccentGreen : Theme.AccentRed;
+                }
+            }
+            UpdateBottomActionBar();
+        }
+
+        private UIElement BuildPrecompileProgressCard()
+        {
+            bool running = IsProcessRunning() && _activeKind == "shaders";
+            var sp = new StackPanel();
+            var head = new Grid { Margin = new Thickness(0, 0, 0, 6) };
+            head.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            head.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+            var titleStack = new StackPanel();
+            titleStack.Children.Add(new TextBlock
+            {
+                Text = T("prep_card_title"), Foreground = Theme.AccentCyan,
+                FontSize = 13.5, FontWeight = FontWeights.Bold
+            });
+            _precompileCpuTxt = new TextBlock
+            {
+                Text = _precompileCpuSummary ?? "", Foreground = Theme.TextSec, FontSize = 11.2, Margin = new Thickness(0, 2, 0, 0)
+            };
+            titleStack.Children.Add(_precompileCpuTxt);
+            head.Children.Add(titleStack);
+
+            _precompileCancelBtn = MakeGhostBtn("■  " + T("btn_cancel"), 28, delegate { StopActiveProcess(); });
+            _precompileCancelBtn.Visibility = running ? Visibility.Visible : Visibility.Collapsed;
+            Grid.SetColumn(_precompileCancelBtn, 1);
+            head.Children.Add(_precompileCancelBtn);
+            sp.Children.Add(head);
+
+            _precompilePhaseTxt = new TextBlock
+            {
+                Text = running ? (string.IsNullOrEmpty(_precompilePhaseText) ? T("prep_phase_init") : _precompilePhaseText) : _precompileSummaryText,
+                Foreground = (!running && _precompileFinished) ? (_precompileOk ? Theme.AccentGreen : Theme.AccentRed) : Theme.TextPri,
+                FontSize = 12, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 4)
+            };
+            sp.Children.Add(_precompilePhaseTxt);
+
+            _precompileBar = MakeOperationProgressBar((!running && _precompileFinished && !_precompileOk) ? Theme.AccentRed : Theme.AccentCyan);
+            _precompileBar.IsIndeterminate = running && _precompileTotal == 0;
+            if (!running && _precompileFinished && _precompileOk) { _precompileBar.Value = 100; _precompileBar.Foreground = Theme.AccentGreen; }
+            else if (_precompileTotal > 0) { _precompileBar.Value = Math.Min(100.0, (_precompileDone * 100.0) / Math.Max(1, _precompileTotal)); }
+            sp.Children.Add(_precompileBar);
+
+            _precompileDetailTxt = new TextBlock
+            {
+                Text = (_cacheInfo != null && _cacheInfo.CompiledShaderCount > 0) ? TF("cache_shaders_compiled", _cacheInfo.CompiledShaderCount) : T("cache_shaders_empty"),
+                Foreground = Theme.TextMuted, FontSize = 11, Margin = new Thickness(0, 5, 0, 0), TextWrapping = TextWrapping.Wrap
+            };
+            sp.Children.Add(_precompileDetailTxt);
+
+            _precompileCard = MakeCard(sp, 14, 12);
+            _precompileCard.BorderBrush = new SolidColorBrush(Theme.C("#5538BDF8"));
+            _precompileCard.Visibility = (running || _precompileFinished) ? Visibility.Visible : Visibility.Collapsed;
+            return _precompileCard;
+        }
+
+        private UIElement BuildHddCacheWarningBanner()
+        {
+            string cacheDir = CoreServices.GetCacheDir(_cfg);
+            string hddBus;
+            DriveMediaKind media = (_cacheInfo != null && string.Equals(_cacheInfo.CacheDir, cacheDir, StringComparison.OrdinalIgnoreCase))
+                ? _cacheInfo.DriveKind
+                : StorageProbe.DetectDriveMedia(cacheDir, out hddBus);
+            if (media != DriveMediaKind.Hdd) return new Border { Visibility = Visibility.Collapsed };
+
+            var sp = new StackPanel();
+            sp.Children.Add(new TextBlock
+            {
+                Text = "⚠  " + T("cache_hdd_banner_title"), Foreground = Theme.AccentRed,
+                FontSize = 13.5, FontWeight = FontWeights.Bold, TextWrapping = TextWrapping.Wrap
+            });
+            sp.Children.Add(new TextBlock
+            {
+                Text = TF("cache_hdd_banner_body", cacheDir), Foreground = Theme.TextPri,
+                FontSize = 11.8, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 10)
+            });
+            var row = new WrapPanel();
+            string recSsd = StorageProbe.RecommendedSsdCacheDir(cacheDir, _cfg.EngineChoice == "larp" || AmerBackend.IsLarpEngine(_cfg.RunnerPath));
+            if (!string.IsNullOrEmpty(recSsd))
+            {
+                var btnMove = MakeAccentBtn("⚡  " + TF("cache_btn_move_ssd", recSsd), Theme.PlayGrad(), "#FFFB7185", 32, delegate { SwitchCacheToRecommendedSsd(); });
+                btnMove.Margin = new Thickness(0, 0, 8, 4);
+                row.Children.Add(btnMove);
+            }
+            var btnPick = MakeGhostBtn("📂  " + T("cache_btn_pick"), 32, delegate { PickCacheFolderInteractive(); });
+            btnPick.Margin = new Thickness(0, 0, 8, 4);
+            row.Children.Add(btnPick);
+            sp.Children.Add(row);
+
+            var card = MakeCard(sp, 14, 12);
+            card.Background = new SolidColorBrush(Theme.C("#2A7F1D1D"));
+            card.BorderBrush = new SolidColorBrush(Theme.C("#AAEF4444"));
+            return card;
+        }
+
         private void StartPrepareShaders()
         {
             if (IsProcessRunning() || _runtimeBusy || _updateState == "installing")
@@ -2384,23 +2797,56 @@ namespace GarudaLauncher
                 SetStatus(T("rt_busy_warn"), Theme.AccentAmber);
                 return;
             }
+            if (!EnsureCacheNotOnHdd(true)) return;
+
+            var cpuProf = CoreServices.DetectCpuPrecompileProfile(_cfg);
+            _cacheInfo = StorageProbe.InspectShaderCache(CoreServices.GetCacheDir(_cfg));
+            _precompileCpuSummary = TF("prep_cpu_fmt", string.IsNullOrEmpty(cpuProf.CpuName) ? "CPU" : cpuProf.CpuName, cpuProf.PhysicalCores, cpuProf.LogicalThreads, cpuProf.RecommendedJobs);
+            _precompilePhaseText = T("prep_phase_init");
+            _precompileSummaryText = "";
+            _precompileFinished = false;
+            _precompileOk = true;
+            _precompileFilesScanned = 0;
+            _precompileUniqueFound = 0;
+            _precompileDone = 0;
+            _precompileTotal = 0;
+            _precompileCachedHits = 0;
+            _precompileNewTranslated = 0;
+            _precompilePipesReused = 0;
+            _precompilePipesCreated = 0;
+
             _lastRunFailed = false;
-            AppendConsoleLog("sys", "Preparing shaders: \"" + _cfg.RunnerPath + "\" preload \"" + _cfg.GameDir + "\" --all");
+            AppendConsoleLog("sys", "Preparing shaders (" + _precompileCpuSummary + "): \"" + _cfg.RunnerPath + "\" prepare-shaders \"" + _cfg.GameDir + "\" --jobs " + cpuProf.RecommendedJobs);
 
             Process proc = CoreServices.PreloadShadersWithCapture(
                 _cfg,
                 _sys,
-                delegate(string src, string line) { AppendConsoleLog(src, line); },
+                delegate(string src, string line)
+                {
+                    AppendConsoleLog(src, line);
+                    ParsePrecompileOutput(line);
+                },
                 delegate(int exitCode)
                 {
                     Dispatcher.BeginInvoke(DispatcherPriority.Normal, new Action(delegate
                     {
+                        TimeSpan el = DateTime.UtcNow - _activeStartUtc;
+                        string dur = string.Format(CultureInfo.InvariantCulture, "{0:00}:{1:00}", (int)el.TotalMinutes, el.Seconds);
                         _activeProcess = null;
                         _activeKind = "";
                         _lastRunFailed = (exitCode != 0);
+                        _precompileFinished = true;
+                        _precompileOk = (exitCode == 0);
+                        if (!_precompileOk)
+                            _precompileSummaryText = TF("prep_failed", exitCode);
+                        else if (string.IsNullOrEmpty(_precompileSummaryText))
+                            _precompileSummaryText = TF("prep_done_generic", dur);
                         AppendConsoleLog("sys", "Prepare Shaders finished with exit code " + exitCode.ToString(CultureInfo.InvariantCulture));
+                        RefreshShaderCacheInfoAsync();
+                        UpdatePrecompileUiLive();
                         RebuildNav();
                         UpdateBottomActionBar();
+                        SetStatus(_precompileSummaryText, _precompileOk ? Theme.AccentGreen : Theme.AccentRed);
                     }));
                 });
 
@@ -2416,6 +2862,11 @@ namespace GarudaLauncher
             _activeProcess = proc;
             _activeKind = "shaders";
             _activeStartUtc = DateTime.UtcNow;
+            if (_activeTab != "home" && _activeTab != "console")
+                SwitchTab("home");
+            else if (_activeTab == "home")
+                SwitchTab("home");
+            UpdatePrecompileUiLive();
             RebuildNav();
             UpdateBottomActionBar();
         }
@@ -2452,6 +2903,9 @@ namespace GarudaLauncher
                 p.Margin = new Thickness(0, 0, 8, 6);
                 pillRow.Children.Add(p);
             };
+            addHeroPill(AmerBackend.IsLarpEngine(_cfg.RunnerPath) ? "Engine: LARP More Better" : "Engine: Garuda",
+                AmerBackend.IsLarpEngine(_cfg.RunnerPath) ? Theme.AccentAmber : Theme.AccentCyan,
+                AmerBackend.IsLarpEngine(_cfg.RunnerPath) ? "#22F59E0B" : "#2238BDF8");
             addHeroPill(_cfg.Console == "series-s" ? "Xbox Series S" : (_cfg.Ps5Pro ? "PS5 Pro" : "Xbox Series X"), Theme.AccentCyan, "#2238BDF8");
             addHeroPill(_cfg.GetShortResLabel(), Theme.AccentPurple, "#22A855F7");
             addHeroPill("DLSS: " + _cfg.DlssMode.ToUpperInvariant() + (_cfg.DlssMode != "off" ? " (" + (string.IsNullOrEmpty(_cfg.DlssPreset) ? "Default" : _cfg.DlssPreset.ToUpperInvariant()) + ")" : ""),
@@ -2545,6 +2999,8 @@ namespace GarudaLauncher
             hero.Children.Add(btnRow);
             hero.Children.Add(BuildUpdateProgress(false));
             wrap.Children.Add(MakeCard(hero));
+            wrap.Children.Add(BuildHddCacheWarningBanner());
+            wrap.Children.Add(BuildPrecompileProgressCard());
 
             // Whiskey dashboard: stat tiles, then Quick Launch Options | Memory & Session Guards
             wrap.Children.Add(BuildDashTelemetryRow());
@@ -2566,6 +3022,24 @@ namespace GarudaLauncher
             qHead.Children.Add(bAllSet);
             RegisterNavButton("home:all_settings", bAllSet, allSetAct);
             qCard.Children.Add(qHead);
+
+            var cbEngineHome = MakeCombo(310, new[] {
+                new ComboOpt("garuda", T("eng_opt_garuda")),
+                new ComboOpt("larp", T("eng_opt_larp"))
+            }, _cfg.EngineChoice, delegate(string eng)
+            {
+                if (eng == "larp" && string.IsNullOrEmpty(AmerBackend.FindLarpRunner(_cfg.LarpRunnerPath)))
+                {
+                    _cfg.EngineChoice = "larp";
+                    _settingsSubTab = "paths";
+                    SwitchTab("settings");
+                    SetStatus(T("eng_larp_missing"), Theme.AccentAmber);
+                    return;
+                }
+                ApplyEngineChoice(eng);
+            });
+            RegisterNavCombo("home:engine", cbEngineHome);
+            qCard.Children.Add(MakeSettingRow(T("eng_pick_title"), T("eng_pick_help"), cbEngineHome));
 
             string activePresetId = DetectActiveQuickPresetId();
             var cbQuickPreset = MakeCombo(310, new[] {
@@ -3733,6 +4207,41 @@ namespace GarudaLauncher
             RegisterNavCheck("mods:master", chkMods);
             cfgCard.Children.Add(MakeSettingRow(T("lbl_mods_enable"), T("h_mods_enable"), chkMods));
 
+            if (CoreServices.BundledMusicRoot(_cfg) != null)
+            {
+                var musicApp = MakeCombo(270, new[] {
+                    new ComboOpt("all", T("music_apps_all")),
+                    new ComboOpt("spotify", "Spotify"),
+                    new ComboOpt("apple", "Apple Music"),
+                    new ComboOpt("ytmusic", T("music_apps_ytmusic")),
+                    new ComboOpt("off", T("music_apps_off"))
+                }, _cfg.MusicApp, delegate(string service)
+                {
+                    _cfg.MusicApp = service;
+                    CoreServices.SaveConfig(_cfg, _padLayout);
+                    SwitchTab("mods");
+                    SetStatus(T("msg_saved"), Theme.AccentCyan);
+                });
+                RegisterNavCombo("mods:music_app", musicApp);
+                cfgCard.Children.Add(MakeSettingRow(T("music_apps_title"), T("music_apps_help"), musicApp));
+
+                if (_cfg.MusicApp == "all")
+                {
+                    var musicRadio = MakeCombo(210, new[] {
+                        new ComboOpt("spotify", "Spotify"),
+                        new ComboOpt("apple", "Apple Music"),
+                        new ComboOpt("ytmusic", T("music_apps_ytmusic"))
+                    }, _cfg.MusicRadio, delegate(string radio)
+                    {
+                        _cfg.MusicRadio = radio;
+                        CoreServices.SaveConfig(_cfg, _padLayout);
+                        SetStatus(T("msg_saved"), Theme.AccentCyan);
+                    });
+                    RegisterNavCombo("mods:music_radio", musicRadio);
+                    cfgCard.Children.Add(MakeSettingRow(T("music_radio_title"), T("music_radio_help"), musicRadio));
+                }
+            }
+
             cfgCard.Children.Add(new TextBlock
             {
                 Text = T("lbl_mods_dir"), Foreground = Theme.TextPri, FontSize = 12.2,
@@ -4322,9 +4831,60 @@ namespace GarudaLauncher
             RegisterNavButton("tools:browse", gdBtn, browseAct);
             pathsCard.Children.Add(gdRow);
 
+            // Engine Selector: Garuda Engine (garuda.exe) vs LARP More Better (larp.exe)
+            var cbEngine = MakeCombo(320, new[] {
+                new ComboOpt("garuda", T("eng_opt_garuda")),
+                new ComboOpt("larp", T("eng_opt_larp"))
+            }, _cfg.EngineChoice, delegate(string eng)
+            {
+                if (eng == "larp" && string.IsNullOrEmpty(AmerBackend.FindLarpRunner(_cfg.LarpRunnerPath)))
+                {
+                    _cfg.EngineChoice = "larp";
+                    SwitchTab("settings");
+                    SetStatus(T("eng_larp_missing"), Theme.AccentAmber);
+                    return;
+                }
+                ApplyEngineChoice(eng);
+            });
+            RegisterNavCombo("tools:engine_choice", cbEngine);
+            pathsCard.Children.Add(MakeSettingRow(T("eng_pick_title"), T("eng_pick_help"), cbEngine));
+
+            var larpRow = new WrapPanel { Margin = new Thickness(0, 2, 0, 8) };
+            bool larpFound = !string.IsNullOrEmpty(AmerBackend.FindLarpRunner(_cfg.LarpRunnerPath));
+            var bDlLarp = MakeAccentBtn("⬇  " + T("eng_larp_btn_download"), Theme.BlueGrad(), "#FF38BDF8", 30, delegate { StartDownloadLarpEngine(); });
+            bDlLarp.Margin = new Thickness(0, 0, 8, 4);
+            larpRow.Children.Add(bDlLarp);
+            var bBrLarp = MakeGhostBtn("📂  " + T("eng_larp_btn_browse"), 30, delegate { BrowseLarpExeInteractive(); });
+            bBrLarp.Margin = new Thickness(0, 0, 8, 4);
+            larpRow.Children.Add(bBrLarp);
+            var bRelLarp = MakeGhostBtn("🌐  " + T("eng_larp_btn_releases"), 30, delegate
+            {
+                try { Process.Start(new ProcessStartInfo(AmerBackend.LarpReleasesUrl) { UseShellExecute = true }); } catch { }
+            });
+            bRelLarp.Margin = new Thickness(0, 0, 8, 4);
+            larpRow.Children.Add(bRelLarp);
+            pathsCard.Children.Add(larpRow);
+
+            if (_cfg.EngineChoice == "larp" && !larpFound)
+            {
+                pathsCard.Children.Add(new TextBlock
+                {
+                    Text = "⚠  " + T("eng_larp_missing"), Foreground = Theme.AccentAmber,
+                    FontSize = 11.4, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 6)
+                });
+            }
+
             var rOpts = _sys.Runners.Select(delegate(string r) { return new ComboOpt(r, System.IO.Path.GetFileName(r) + "  (" + r + ")"); }).ToArray();
             if (rOpts.Length == 0) rOpts = new[] { new ComboOpt("", "—") };
-            var rCb = MakeCombo(500, rOpts, _cfg.RunnerPath, delegate(string v) { _cfg.RunnerPath = v; });
+            var rCb = MakeCombo(500, rOpts, _cfg.RunnerPath, delegate(string v)
+            {
+                _cfg.RunnerPath = v;
+                _cfg.EngineChoice = AmerBackend.IsLarpEngine(v) ? "larp" : "garuda";
+                if (_cfg.EngineChoice == "larp") _cfg.LarpRunnerPath = v;
+                CoreServices.SaveConfig(_cfg, _padLayout);
+                _cacheInfo = StorageProbe.InspectShaderCache(CoreServices.GetCacheDir(_cfg));
+                SwitchTab("settings");
+            });
             rCb.HorizontalAlignment = HorizontalAlignment.Stretch;
             rCb.Width = double.NaN;
             RegisterNavCombo("tools:runner", rCb);
@@ -4346,7 +4906,92 @@ namespace GarudaLauncher
                 pathsCard.Children.Add(g);
             };
             addPathInfoRow(T("lbl_data_dir"), Paths.TitleSettingsFile, Theme.AccentCyan, "#1A38BDF8");
-            addPathInfoRow(T("lbl_cache_dir"), CoreServices.GetCacheDir(_cfg), Theme.TextPri, "#1A94A3B8");
+
+            // Interactive Shader Cache Folder picker + SSD/HDD detection
+            string curCacheDir = CoreServices.GetCacheDir(_cfg);
+            string curCacheBus;
+            var curCacheMedia = StorageProbe.DetectDriveMedia(curCacheDir, out curCacheBus);
+            double curCacheFreeGb = -1;
+            try { curCacheFreeGb = new DriveInfo(Path.GetPathRoot(Path.GetFullPath(curCacheDir))).AvailableFreeSpace / 1073741824.0; } catch { }
+
+            pathsCard.Children.Add(new TextBlock
+            {
+                Text = T("cache_folder_title"), Foreground = Theme.TextPri, FontSize = 12.2,
+                FontWeight = FontWeights.Medium, Margin = new Thickness(0, 10, 0, 2)
+            });
+            pathsCard.Children.Add(new TextBlock
+            {
+                Text = T("cache_folder_help"), Foreground = Theme.TextSec, FontSize = 11,
+                TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 6)
+            });
+
+            var cacheRow = new Grid { Margin = new Thickness(0, 0, 0, 6) };
+            cacheRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            cacheRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(8) });
+            cacheRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            cacheRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(8) });
+            cacheRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            var cacheBox = new TextBox { Text = curCacheDir, IsReadOnly = true, Height = 32 };
+            cacheRow.Children.Add(cacheBox);
+            Action pickCacheAct = delegate { PickCacheFolderInteractive(); };
+            var btnPickCache = MakeAccentBtn("📂  " + T("cache_btn_pick"), Theme.BlueGrad(), "#FF38BDF8", 32, pickCacheAct);
+            Grid.SetColumn(btnPickCache, 2);
+            cacheRow.Children.Add(btnPickCache);
+            RegisterNavButton("tools:pick_cache", btnPickCache, pickCacheAct);
+            Action rstCacheAct = delegate
+            {
+                CoreServices.SetCustomCacheDirForActiveEngine(_cfg, "");
+                CoreServices.SaveConfig(_cfg, _padLayout);
+                _cacheInfo = StorageProbe.InspectShaderCache(CoreServices.GetCacheDir(_cfg));
+                SwitchTab("settings");
+                SetStatus(T("msg_saved"), Theme.AccentCyan);
+            };
+            var btnRstCache = MakeGhostBtn("↺  " + T("cache_btn_default"), 32, rstCacheAct);
+            Grid.SetColumn(btnRstCache, 4);
+            cacheRow.Children.Add(btnRstCache);
+            pathsCard.Children.Add(cacheRow);
+
+            var cachePills = new WrapPanel { Margin = new Thickness(0, 0, 0, 8) };
+            var pEngTag = MakePill(TF("eng_cache_auto_tag", AmerBackend.EngineDisplayName(_cfg.RunnerPath)), Theme.AccentPurple, "#22A855F7");
+            pEngTag.Margin = new Thickness(0, 0, 8, 4);
+            cachePills.Children.Add(pEngTag);
+            if (curCacheMedia == DriveMediaKind.Hdd)
+            {
+                var pHdd = MakePill("⚠  " + T("cache_badge_hdd"), Theme.AccentRed, "#33EF4444");
+                pHdd.Margin = new Thickness(0, 0, 8, 4);
+                cachePills.Children.Add(pHdd);
+                string recSsd = StorageProbe.RecommendedSsdCacheDir(curCacheDir, _cfg.EngineChoice == "larp" || AmerBackend.IsLarpEngine(_cfg.RunnerPath));
+                if (!string.IsNullOrEmpty(recSsd))
+                {
+                    var bSsd = MakeAccentBtn("⚡  " + TF("cache_btn_move_ssd", recSsd), Theme.PlayGrad(), "#FFFB7185", 26, delegate { SwitchCacheToRecommendedSsd(); });
+                    bSsd.Margin = new Thickness(0, 0, 8, 4);
+                    cachePills.Children.Add(bSsd);
+                }
+            }
+            else if (curCacheMedia == DriveMediaKind.Ssd)
+            {
+                var pSsd = MakePill("✓  " + TF("cache_badge_ssd", string.IsNullOrEmpty(curCacheBus) ? "SSD" : curCacheBus, curCacheFreeGb.ToString("0.0", CultureInfo.InvariantCulture)), Theme.AccentGreen, "#2222C55E");
+                pSsd.Margin = new Thickness(0, 0, 8, 4);
+                cachePills.Children.Add(pSsd);
+            }
+            else
+            {
+                var pUnk = MakePill(TF("cache_badge_unknown", curCacheBus, curCacheFreeGb >= 0 ? curCacheFreeGb.ToString("0.0", CultureInfo.InvariantCulture) : "?"), Theme.TextSec, "#1A94A3B8");
+                pUnk.Margin = new Thickness(0, 0, 8, 4);
+                cachePills.Children.Add(pUnk);
+            }
+            if (_cacheInfo != null && string.Equals(_cacheInfo.CacheDir, curCacheDir, StringComparison.OrdinalIgnoreCase))
+            {
+                bool hasCompiled = _cacheInfo.CompiledShaderCount > 0 || _cacheInfo.LarpPackOrCatalogCount > 0;
+                var pShaders = MakePill(
+                    FormatCacheShaderBadge(_cacheInfo),
+                    hasCompiled ? Theme.AccentCyan : Theme.AccentAmber,
+                    hasCompiled ? "#1E38BDF8" : "#22F59E0B");
+                pShaders.Margin = new Thickness(0, 0, 8, 4);
+                cachePills.Children.Add(pShaders);
+            }
+            pathsCard.Children.Add(cachePills);
+
             addPathInfoRow(T("lbl_binds_file"), Paths.BindingsFile, Theme.TextPri, "#1A94A3B8");
 
             var chkSaveLog = MakeToggle(_cfg.SaveLog, delegate(bool b) { _cfg.SaveLog = b; });

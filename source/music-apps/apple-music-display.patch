@@ -1,0 +1,171 @@
+﻿diff --git a/ViceHook/src/lib.rs b/ViceHook/src/lib.rs
+index 6e25e63..c0cba40 100644
+--- a/ViceHook/src/lib.rs
++++ b/ViceHook/src/lib.rs
+@@ -89,6 +89,21 @@ static LAST_FOCUS_MS: AtomicU64 = AtomicU64::new(0);
+ static CLOSED: AtomicBool = AtomicBool::new(false);
+ static STOP: AtomicBool = AtomicBool::new(false);
+ static ACTIVE: AtomicBool = AtomicBool::new(false);
++
++#[no_mangle]
++pub extern "C" fn garuda_apple_phone(active: i32) {
++    let open = active != 0;
++    PHONE_OPEN.store(open, Relaxed);
++    CLOSED.store(!open, Relaxed);
++    LAUNCH.store(open, Release);
++}
++
++#[no_mangle]
++pub extern "C" fn garuda_apple_hud(active: i32) {
++    let k: usize = if active != 0 { 211 } else { 212 };
++    KEYS[k / 64].fetch_or(1 << (k % 64), Relaxed);
++}
++
+ fn focus_recent() -> bool {
+     if FOCUS.load(Relaxed) {
+         return true;
+@@ -115,6 +130,7 @@ fn log(s: &str) {
+ /// The arrow keys held now (bit 0 left, 1 up, 2 right, 3 down), for the repeat.
+ static ARROWS: AtomicU64 = AtomicU64::new(0);
+ static ESCAPE: AtomicBool = AtomicBool::new(false);
++static CTRL_HELD: AtomicBool = AtomicBool::new(false);
+ /// Circle (B) or Escape down this long leaves the app from any page; Circle then puts the phone away too.
+ const BACK_HELD_MS: u128 = 600;
+ extern "C" fn input(k: u32, _: u16, _: u8, _: i32, _: i32, was: i32, up: i32) {
+@@ -125,12 +141,23 @@ extern "C" fn input(k: u32, _: u16, _: u8, _: i32, _: i32, was: i32, up: i32) {
+             ARROWS.fetch_or(1 << (k - 37), Relaxed);
+         }
+     }
++    if matches!(k, 17 | 162 | 163) {
++        CTRL_HELD.store(up == 0, Relaxed);
++    }
+     if k == 27 {
+         ESCAPE.store(up == 0, Relaxed);
+     }
+     if k >= 256 || was != 0 || up != 0 {
+         return;
+     }
++    if k == 113 && CTRL_HELD.load(Relaxed) {
++        KEYS[211 / 64].fetch_or(1 << (211 % 64), Relaxed);
++        return;
++    }
++    if k == 119 && std::env::var_os("GARUDA_MUSIC_COMBINED").as_deref() != Some(std::ffi::OsStr::new("1")) {
++        KEYS[211 / 64].fetch_or(1 << (211 % 64), Relaxed);
++        return;
++    }
+     if k == 210 || ACTIVE.load(Relaxed) || (focus_recent() && matches!(k, 13 | 32 | 195)) {
+         KEYS[k as usize / 64].fetch_or(1 << (k % 64), Relaxed);
+     }
+@@ -262,21 +289,29 @@ unsafe fn start() {
+     CloseHandle(thread);
+     *TX.lock().unwrap() = Some(tx);
+     // Radio owns long-lived audio threads. Load once for this process, outside ASI reloads.
+-    let file = apple::scripts_dir().join("AppleRadio.dll");
+-    if file.is_file() {
+-        let name: Vec<_> = file
+-            .as_os_str()
+-            .to_string_lossy()
+-            .encode_utf16()
+-            .chain([0])
+-            .collect();
+-        if GetModuleHandleW(name.as_ptr()).is_null() && LoadLibraryW(name.as_ptr()) == 0 {
+-            log("Radio unavailable, desktop mode")
++    if std::env::var_os("GARUDA_APPLE_RADIO").as_deref() == Some(std::ffi::OsStr::new("0")) {
++        log("Apple Radio skipped (another radio station selected); desktop/phone mode active");
++    } else {
++        let file = apple::scripts_dir().join("AppleRadio.dll");
++        if file.is_file() {
++            let name: Vec<_> = file
++                .as_os_str()
++                .to_string_lossy()
++                .encode_utf16()
++                .chain([0])
++                .collect();
++            if GetModuleHandleW(name.as_ptr()).is_null() && LoadLibraryW(name.as_ptr()) == 0 {
++                log("Radio unavailable, desktop mode")
++            }
+         }
+     }
+     start_covers();
+     display::init();
+     let watch = nativeWatch(0x0D8086C86FDC8EFC, phone) != 0;
++    if std::env::var_os("GARUDA_MUSIC_COMBINED").as_deref() == Some(std::ffi::OsStr::new("1")) {
++        log("Apple Music tile is registered by the shared phone menu");
++        return;
++    }
+     let tile = watch && phoneAppAdd(TILE, MUSIC_ICON) != 0;
+     log(&format!(
+         "Phone v3: watcher={watch}, tile={tile}, music icon={MUSIC_ICON:#x}"
+diff --git a/ViceHook/src/ui.luau b/ViceHook/src/ui.luau
+index aa8191c..eb7725d 100644
+--- a/ViceHook/src/ui.luau
++++ b/ViceHook/src/ui.luau
+@@ -1133,9 +1133,9 @@ local function draw_app(X: number, Y: number, W: number, Hpx: number, round: num
+     end
+ end
+ 
+-local fonts_known,live,on_air=false,false,false
++local fonts_known,on_air=false,false
+ local sent,sent_keys="",-1
+-local hello_at,paint_at,keep_at,opened=0,0,0,0
++local hello_at,paint_at,keep_at=0,0,0
+ local tileOpen=false
+ local function to_phone(p)
+     glass_send(if p.hello then "hello" elseif p.draw then "draw" elseif p.keep then "keep" else "off",p.keys or 0,p.draw or {})
+@@ -1158,8 +1158,6 @@ on("glass", function(p: any)
+         fit_cache = {}
+         return
+     end
+-    live = p.live == true
+-
+ end)
+ local function update_phone()
+     if not fonts_known and clock >= hello_at then
+@@ -1168,7 +1166,7 @@ local function update_phone()
+     end
+     if not visible or not tileOpen then
+         if on_air then
+-            on_air, live, sent, sent_keys = false, false, "", -1
++            on_air, sent, sent_keys = false, "", -1
+             to_phone({ off = true })
+         end
+         return
+@@ -1227,18 +1225,21 @@ function frame(dt,focusTile,closed,launch,phoneOpen)
+     if day~=theme_day then set_theme(day==true) end
+     toast_left=math.max(0,toast_left-dt)
+     if tileOpen and closed and not launch then visible=false end
+-    if not visible and (hit(210) or launch or (focusTile and (pressed("ENTER","A") or hit("SPACE")))) then
+-        visible=not visible
+-        tileOpen=focusTile or launch or phoneOpen
+-        opened=clock
++    local radioShortcut=hit(211) or hit(210) -- Ctrl+F2, F8 Music Hub, or L1 + R1 + D-pad Up
++    local hubClose=hit(212)
++    local phoneLaunch=launch or (focusTile and (pressed("ENTER","A") or hit("SPACE")))
++    if hubClose and visible and not tileOpen then
++        visible=false sheet=nil
++    elseif not visible and (phoneLaunch or (radioShortcut and not phoneOpen)) then
++        visible=true
++        tileOpen=phoneLaunch
+         guard=if tileOpen then clock+0.20 else clock
+         screen="player" focus=PLAY poll_left=0 toast_left=0 picking=false in_found=false sheet=nil trail={}
+     elseif visible and back_held then -- held down: out of the app from any page (the .asi then lets the phone have it)
+         visible=false sheet=nil
+-    elseif visible and hit(210) then
++    elseif visible and radioShortcut and not tileOpen then
+         visible=false sheet=nil
+     elseif visible and not (clock<guard and (launch or pressed("ENTER","A"))) then handle_input() end
+-    if visible and phoneOpen and not tileOpen then tileOpen=true opened=clock end
+     update_phone()
+     if wheel_volume then
+         st.volume,volume_until,wheel_volume=wheel_volume,clock+1.2,nil
+@@ -1249,8 +1250,8 @@ function frame(dt,focusTile,closed,launch,phoneOpen)
+         want_covers()
+         poll_left-=dt
+         if poll_left<=0 then cmd("state") poll_left=POLL_SECONDS end
+-        if not tileOpen or (not live and clock-opened>1.5) then
+-            local x=if tileOpen then 886 else 761
++        if not tileOpen then
++            local x=761
+             rect(x-8,142,414,796,{0.025,0.025,0.035,0.99},36)
+             draw_app(x,150,398,780,28)
+         end

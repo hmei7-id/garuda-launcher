@@ -41,6 +41,8 @@ Get-ChildItem $dist -File | Where-Object { $_.Name -ne 'release-notes.md' } | Re
 
 $files = Get-ChildItem $pkg -Recurse -File | ForEach-Object {
     $rel = $_.FullName.Substring($pkg.Length + 1).Replace('\', '/')
+    # Local pipeline and shader data must never travel in the release or overlay an installed cache.
+    if ($rel.StartsWith('garuda_engine/cache/', [StringComparison]::OrdinalIgnoreCase)) { return }
     # Older launchers may keep images in assets/ open while their updater runs.
     if ($rel.StartsWith('assets/', [StringComparison]::OrdinalIgnoreCase)) {
         $rel = 'launcher-assets/' + $rel.Substring('assets/'.Length)

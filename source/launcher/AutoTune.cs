@@ -61,6 +61,8 @@ namespace GarudaLauncher
         public string OsText = "";
         public string CacheDir = "";
         public double CacheFreeGb = -1;
+        public DriveMediaKind CacheDriveKind = DriveMediaKind.Unknown;
+        public string CacheDriveBus = "";
         public bool HagsOn;
         public int HwSchMode;        // 2 on, 1 off, 0 unknown
         public bool PowerPlanHigh;
@@ -408,9 +410,12 @@ namespace GarudaLauncher
 
             try
             {
-                f.CacheDir = (cfg != null && AmerBackend.IsAmer(cfg.RunnerPath)) ? AmerBackend.CacheDir(cfg.RunnerPath) : CoreServices.GetCacheDir(cfg ?? new LauncherConfig());
+                f.CacheDir = CoreServices.GetCacheDir(cfg ?? new LauncherConfig());
                 string root = Path.GetPathRoot(Path.GetFullPath(f.CacheDir));
                 f.CacheFreeGb = new DriveInfo(root).AvailableFreeSpace / 1073741824.0;
+                string bus;
+                f.CacheDriveKind = StorageProbe.DetectDriveMedia(f.CacheDir, out bus);
+                f.CacheDriveBus = bus;
             }
             catch { }
 
@@ -627,7 +632,17 @@ namespace GarudaLauncher
                 list.Add(c);
             }
 
-            // 5. Shader cache drive space
+            // 5. Shader cache drive type (SSD vs HDD) & free space
+            if (f.CacheDriveKind == DriveMediaKind.Hdd)
+            {
+                var c = Make("cache_ssd", lang, TuneStatus.Fail, F(lang, "at_cache_hdd_bad", f.CacheDir));
+                if (StorageProbe.ListSsdDrives().Count > 0) { c.FixLabel = S(lang, "at_fix_cache_ssd"); c.AutoFix = true; }
+                list.Add(c);
+            }
+            else if (f.CacheDriveKind == DriveMediaKind.Ssd)
+            {
+                list.Add(Make("cache_ssd", lang, TuneStatus.Ok, F(lang, "at_cache_ssd_ok", string.IsNullOrEmpty(f.CacheDriveBus) ? "SSD" : f.CacheDriveBus, f.CacheDir)));
+            }
             if (f.CacheFreeGb >= 0)
             {
                 var st = f.CacheFreeGb < 10 ? TuneStatus.Fail : f.CacheFreeGb < 20 ? TuneStatus.Warn : TuneStatus.Ok;
@@ -890,6 +905,17 @@ namespace GarudaLauncher
         {
             var done = new List<string>();
             var set = new HashSet<string>(ids, StringComparer.OrdinalIgnoreCase);
+            if (set.Contains("cache_ssd") && cfg != null)
+            {
+                bool isLarp = cfg.EngineChoice == "larp" || AmerBackend.IsLarpEngine(cfg.RunnerPath);
+                string ssdDir = StorageProbe.RecommendedSsdCacheDir(CoreServices.GetCacheDir(cfg), isLarp);
+                if (!string.IsNullOrEmpty(ssdDir))
+                {
+                    CoreServices.SetCustomCacheDirForActiveEngine(cfg, ssdDir);
+                    try { Directory.CreateDirectory(ssdDir); } catch { }
+                    done.Add("cache_ssd: " + ssdDir);
+                }
+            }
             if (set.Contains("compat"))
             {
                 try
