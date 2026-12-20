@@ -48,6 +48,10 @@ namespace GarudaLauncher
         [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
         static extern int GetWindowTextW(IntPtr h, StringBuilder sb, int max);
         [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+        static extern int GetClassNameW(IntPtr h, StringBuilder sb, int max);
+        [System.Runtime.InteropServices.DllImport("user32.dll")]
+        static extern bool ShowWindow(IntPtr h, int nCmdShow);
+        [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
         static extern IntPtr SendMessageTimeoutW(IntPtr h, uint msg, IntPtr wp, string lp, uint flags, uint timeout, out IntPtr result);
 
         // "<anything> | LarpCity dev <counters>": the engine builds it on whatever caption the window has,
@@ -64,12 +68,13 @@ namespace GarudaLauncher
             return string.Equals(want, caption, StringComparison.Ordinal) ? null : want;
         }
 
-        public static void StartTitleThread(System.Diagnostics.Process p)
+        public static void StartTitleThread(System.Diagnostics.Process p, bool hideUacOverlays = false)
         {
             var t = new System.Threading.Thread(delegate()
             {
                 try
                 {
+                    var sw = System.Diagnostics.Stopwatch.StartNew();
                     while (!p.HasExited)
                     {
                         uint want = (uint)p.Id;
@@ -82,6 +87,20 @@ namespace GarudaLauncher
                         }, IntPtr.Zero);
                         foreach (IntPtr h in wins)
                         {
+                            if (hideUacOverlays)
+                            {
+                                // Windows 11 spawns 50x50 UAC_InputIndicatorOverlayWnd inside larp.exe before swapchain
+                                // creation; hiding it prevents larp.exe from binding D3D12 to the 50x50 box (blank white screen).
+                                var cls = new StringBuilder(128);
+                                GetClassNameW(h, cls, cls.Capacity);
+                                string c = cls.ToString();
+                                if (c.StartsWith("UAC_", StringComparison.OrdinalIgnoreCase)
+                                    || c.StartsWith("UAC ", StringComparison.OrdinalIgnoreCase))
+                                {
+                                    ShowWindow(h, 0 /* SW_HIDE */);
+                                    continue;
+                                }
+                            }
                             var sb = new StringBuilder(512);
                             GetWindowTextW(h, sb, sb.Capacity);
                             string renamed = RenameCaption(sb.ToString());
@@ -91,7 +110,7 @@ namespace GarudaLauncher
                                 SendMessageTimeoutW(h, 0x000C /* WM_SETTEXT */, IntPtr.Zero, renamed, 0x0002 /* SMTO_ABORTIFHUNG */, 200, out r);
                             }
                         }
-                        System.Threading.Thread.Sleep(150);
+                        System.Threading.Thread.Sleep((hideUacOverlays && sw.Elapsed.TotalSeconds < 20.0) ? 25 : 150);
                     }
                 }
                 catch { }
@@ -187,6 +206,185 @@ namespace GarudaLauncher
             return true;
         }
 
+        static bool CopyIfNewer(string srcFile, string dstFile, bool preserveExistingConfig)
+        {
+            string fileName = Path.GetFileName(dstFile);
+            if (preserveExistingConfig && File.Exists(dstFile))
+            {
+                if (string.Equals(fileName, "vi_radio.toml", StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(fileName, "ytm_radio.toml", StringComparison.OrdinalIgnoreCase)
+                    || fileName.EndsWith(".ini", StringComparison.OrdinalIgnoreCase)
+                    || fileName.EndsWith(".toml", StringComparison.OrdinalIgnoreCase))
+                    return false;
+            }
+            string parent = Path.GetDirectoryName(dstFile);
+            if (!string.IsNullOrEmpty(parent)) Directory.CreateDirectory(parent);
+            bool needCopy = !File.Exists(dstFile);
+            if (!needCopy)
+            {
+                var si = new FileInfo(srcFile);
+                var di = new FileInfo(dstFile);
+                if (si.Length != di.Length || si.LastWriteTimeUtc > di.LastWriteTimeUtc)
+                    needCopy = true;
+            }
+            if (needCopy)
+            {
+                File.Copy(srcFile, dstFile, true);
+                return true;
+            }
+            return false;
+        }
+
+        static bool IsSkippedCrossEngineFile(string relPath)
+        {
+            string norm = relPath.Replace('/', '\\');
+            string fn = Path.GetFileName(norm);
+            if (fn.EndsWith(".log", StringComparison.OrdinalIgnoreCase)
+                || fn.EndsWith(".disabled", StringComparison.OrdinalIgnoreCase)
+                || fn.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase))
+                return true;
+            // Never cross-copy engine-specific loaders or legacy AMER weather fix (avoids double-loading VISE)
+            if (string.Equals(fn, "vise_loader.dll", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(fn, "xinput1_4.dll", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(fn, "vise_core.dll", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(fn, "vise.ini", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(fn, "vise-bundle.json", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(fn, "garuda_weather_fix.dll", StringComparison.OrdinalIgnoreCase))
+                return true;
+            return false;
+        }
+
+        /// <summary>
+        /// Synchronizes bundled music apps and user mods between Garuda Engine (`garuda_engine\bin\mods\`)
+        /// and LARP More Better (`larp_engine\bin\mods\`) whenever switching engines or launching.
+        /// Preserves user configs (`.toml`/`.ini`) and skips conflicting VISE loader binaries.
+        /// </summary>
+        public static int SyncModsAcrossEngines(LauncherConfig cfg)
+        {
+            if (cfg == null || cfg.ModsDisabled) return 0;
+            int copied = 0;
+            try
+            {
+                bool toLarp = IsLarpEngine(cfg.RunnerPath);
+                string garudaRunner = FindPerformanceRunner();
+                string garudaMods = (!string.IsNullOrEmpty(garudaRunner) && File.Exists(garudaRunner))
+                    ? Path.Combine(Path.GetDirectoryName(Path.GetFullPath(garudaRunner)), "mods")
+                    : null;
+                string larpRunner = toLarp ? cfg.RunnerPath : FindLarpRunner(cfg.LarpRunnerPath);
+                string larpMods = (!string.IsNullOrEmpty(larpRunner) && File.Exists(larpRunner))
+                    ? Path.Combine(Path.GetDirectoryName(Path.GetFullPath(larpRunner)), "mods")
+                    : null;
+
+                if (toLarp && !string.IsNullOrEmpty(larpMods))
+                {
+                    Directory.CreateDirectory(larpMods);
+                    // 1. Sync selected bundled music app into <larp-bin>\mods\
+                    if (cfg.MusicApp != "off")
+                    {
+                        string root = CoreServices.BundledMusicRoot(cfg);
+                        if (!string.IsNullOrEmpty(root))
+                        {
+                            string sub = "combined";
+                            if (cfg.MusicApp == "spotify") sub = "spotify";
+                            else if (cfg.MusicApp == "apple") sub = "apple";
+                            else if (cfg.MusicApp == "ytmusic") sub = "ytmusic";
+                            string src = Path.Combine(root, sub);
+                            if (Directory.Exists(src))
+                            {
+                                string[] allFiles = Directory.GetFiles(src, "*", SearchOption.AllDirectories);
+                                for (int i = 0; i < allFiles.Length; i++)
+                                {
+                                    string f = allFiles[i];
+                                    string rel = f.Substring(src.Length).TrimStart('\\', '/');
+                                    string target = Path.Combine(larpMods, rel);
+                                    if (CopyIfNewer(f, target, true)) copied++;
+                                }
+                            }
+                        }
+                    }
+                    else
+                    {
+                        // Music off: disable hub/tile scripts in LARP without removing user mods
+                        foreach (string s in new[] { "music_hub.luau", "apple_music_tile.luau" })
+                        {
+                            string p = Path.Combine(Path.Combine(larpMods, "scripts"), s);
+                            try { if (File.Exists(p)) File.Delete(p); } catch { }
+                        }
+                    }
+
+                    // 2. Sync user custom mods & custom VISE scripts from Garuda -> LARP More Better
+                    if (!string.IsNullOrEmpty(garudaMods) && Directory.Exists(garudaMods)
+                        && !string.Equals(Path.GetFullPath(garudaMods), Path.GetFullPath(larpMods), StringComparison.OrdinalIgnoreCase))
+                    {
+                        string[] gFiles = Directory.GetFiles(garudaMods, "*", SearchOption.AllDirectories);
+                        for (int i = 0; i < gFiles.Length; i++)
+                        {
+                            string f = gFiles[i];
+                            string rel = f.Substring(garudaMods.Length).TrimStart('\\', '/');
+                            if (IsSkippedCrossEngineFile(rel)) continue;
+                            // Map Garuda's VISE\scripts\*.luau and VISE\plugins\* into LARP's mods\scripts\* and mods\plugins\*
+                            string targetRel = rel;
+                            if (rel.StartsWith(@"VISE\", StringComparison.OrdinalIgnoreCase))
+                            {
+                                string inner = rel.Substring(5);
+                                if (inner.StartsWith(@"scripts\", StringComparison.OrdinalIgnoreCase)
+                                    || inner.StartsWith(@"plugins\", StringComparison.OrdinalIgnoreCase))
+                                    targetRel = inner;
+                                else
+                                    continue; // skip VISE\vise_core.dll, VISE\vise.ini, VISE\vise.log, etc.
+                            }
+                            string target = Path.Combine(larpMods, targetRel);
+                            if (CopyIfNewer(f, target, true)) copied++;
+                        }
+                    }
+                }
+                else if (!toLarp && !string.IsNullOrEmpty(garudaMods) && !string.IsNullOrEmpty(larpMods)
+                    && Directory.Exists(larpMods)
+                    && !string.Equals(Path.GetFullPath(garudaMods), Path.GetFullPath(larpMods), StringComparison.OrdinalIgnoreCase))
+                {
+                    // Switching back to Garuda: bring over any custom user .asi / folders / custom scripts added in LARP
+                    Directory.CreateDirectory(garudaMods);
+                    string[] lFiles = Directory.GetFiles(larpMods, "*", SearchOption.AllDirectories);
+                    for (int i = 0; i < lFiles.Length; i++)
+                    {
+                        string f = lFiles[i];
+                        string rel = f.Substring(larpMods.Length).TrimStart('\\', '/');
+                        if (IsSkippedCrossEngineFile(rel)) continue;
+                        // Skip bundled music runtime subdirs already managed by BundledMusicFolder (keep user configs/scripts)
+                        if (rel.StartsWith(@"licenses\", StringComparison.OrdinalIgnoreCase)
+                            || rel.StartsWith(@"phone-display\", StringComparison.OrdinalIgnoreCase)
+                            || rel.StartsWith(@"profiles\", StringComparison.OrdinalIgnoreCase))
+                            continue;
+                        string targetRel = rel;
+                        if (rel.StartsWith(@"scripts\", StringComparison.OrdinalIgnoreCase))
+                        {
+                            string fn = Path.GetFileName(rel);
+                            // Don't clobber Garuda's VISE\scripts\ with older music scripts; sync custom user Luau scripts cleanly
+                            if (Directory.Exists(Path.Combine(garudaMods, "VISE")))
+                                targetRel = Path.Combine("VISE", rel);
+                            else if (string.Equals(fn, "spotify_phone.luau", StringComparison.OrdinalIgnoreCase)
+                                || string.Equals(fn, "youtube_music_phone.luau", StringComparison.OrdinalIgnoreCase))
+                                continue;
+                        }
+                        else if (rel.StartsWith(@"plugins\", StringComparison.OrdinalIgnoreCase))
+                        {
+                            if (Directory.Exists(Path.Combine(garudaMods, "VISE")))
+                                targetRel = Path.Combine("VISE", rel);
+                        }
+                        string target = Path.Combine(garudaMods, targetRel);
+                        if (CopyIfNewer(f, target, true)) copied++;
+                    }
+                }
+            }
+            catch { }
+            return copied;
+        }
+
+        public static void SyncModsForLarp(LauncherConfig cfg)
+        {
+            SyncModsAcrossEngines(cfg);
+        }
+
         public static string EngineDisplayName(string runnerPath)
         {
             if (IsLarpEngine(runnerPath)) return "LARP More Better";
@@ -214,9 +412,9 @@ namespace GarudaLauncher
             return null;
         }
 
-        public const string LarpReleasesUrl = "https://git.gtahub.st/larp-more-better/larp-more-better/releases";
-        public const string LarpDropinUrl = "https://git.gtahub.st/larp-more-better/larp-more-better/releases/download/v0.7.0-hotfix2/LarpMoreBetter-0.7.0-hotfix2-dropin.zip";
-        public const string LarpDropinSha256 = "3604017b44978a56f1299f37c58b776684c425c59215ad1617d91cce53e830ca";
+        public const string LarpReleasesUrl = "https://github.com/larp-more-better/larp-more-better/releases";
+        public const string LarpDropinUrl = "https://github.com/larp-more-better/larp-more-better/releases/download/v0.7.0-hotfix2/LarpMoreBetter-0.7.0-hotfix2.zip";
+        public const string LarpDropinSha256 = "638ac18dbe1ba19c53056d9bcbacc9d9d18ed2eaae5a019012f87653bd8660b0";
 
         public static string DownloadAndInstallLarp(string garudaRunner, Action<string> onProgress, out string error)
         {
@@ -281,10 +479,21 @@ namespace GarudaLauncher
                 }
                 if (onProgress != null) onProgress("Extracting...");
                 System.IO.Compression.ZipFile.ExtractToDirectory(tmpZip, tmpEx);
-                string srcBin = Path.Combine(tmpEx, "bin");
-                if (!Directory.Exists(srcBin)) srcBin = tmpEx;
-                foreach (string f in Directory.GetFiles(srcBin))
-                    File.Copy(f, Path.Combine(binDir, Path.GetFileName(f)), true);
+                // Full archive extracts bin/* (including streamline, dlss, fsr, presets, D3D12) and root files (shader_tune_table.json, etc.)
+                string extractRoot = tmpEx;
+                string[] topDirs = Directory.GetDirectories(tmpEx);
+                if (topDirs.Length == 1 && !Directory.Exists(Path.Combine(tmpEx, "bin")) && Directory.Exists(Path.Combine(topDirs[0], "bin")))
+                    extractRoot = topDirs[0];
+                foreach (string f in Directory.GetFiles(extractRoot, "*", SearchOption.AllDirectories))
+                {
+                    string rel = f.Substring(extractRoot.Length).TrimStart('\\', '/');
+                    // Preserve user saves/data/mods if upgrading in place
+                    if (rel.StartsWith(@"data\", StringComparison.OrdinalIgnoreCase)) continue;
+                    string dst = Path.Combine(baseDir, rel);
+                    string pdir = Path.GetDirectoryName(dst);
+                    if (!string.IsNullOrEmpty(pdir)) Directory.CreateDirectory(pdir);
+                    File.Copy(f, dst, true);
+                }
 
                 // Copy shared D3D12 Agility SDK, SDL3, and VC++ runtime DLLs beside larp.exe if available from garuda_engine\bin
                 try
@@ -826,10 +1035,22 @@ namespace GarudaLauncher
             var e = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             string cache = CoreServices.GetCacheDir(cfg);
 
+            bool isLarpExt = IsLarpEngine(cfg.RunnerPath);
+            string larpBinDir = isLarpExt ? Path.GetDirectoryName(Path.GetFullPath(cfg.RunnerPath)) : null;
             e["LARP_GAME_DIR"] = cfg.GameDir ?? "";
             e["LARP_CACHE_DIR"] = cache;
             e["LARP_DATA_DIR"] = Paths.DataDir;            // the user's own save and settings.ini
-            if (Directory.Exists(Paths.NvidiaSdkBinDir)) e["LARP_DLSS_PATH"] = Paths.NvidiaSdkBinDir;
+            if (isLarpExt && !string.IsNullOrEmpty(larpBinDir) && Directory.Exists(Path.Combine(larpBinDir, "streamline")))
+            {
+                // Let LARP More Better use its own bundled Streamline / DLSS / FSR DLLs cleanly.
+                e["LARP_STREAMLINE_DIR"] = Path.Combine(larpBinDir, "streamline");
+                if (Directory.Exists(Path.Combine(larpBinDir, "dlss")))
+                    e["LARP_DLSS_PATH"] = Path.Combine(larpBinDir, "dlss");
+            }
+            else if (Directory.Exists(Paths.NvidiaSdkBinDir))
+            {
+                e["LARP_DLSS_PATH"] = Paths.NvidiaSdkBinDir;
+            }
             if (HasXess(cfg.RunnerPath) && (XessInstalled() || XessFgInstalled())) e["LARP_XESS_PATH"] = Paths.IntelXeSSDir;
             if (IsVodka(cfg.RunnerPath) || HasXess(cfg.RunnerPath))
             {
@@ -852,7 +1073,10 @@ namespace GarudaLauncher
                         e["LARP_RR_PRESET"] = cfg.DlssPreset.ToLowerInvariant();
                 }
             }
-            if (Directory.Exists(Paths.AmdFidelityFxDir)) e["LARP_FSR_PATH"] = Paths.AmdFidelityFxDir;
+            if (isLarpExt && !string.IsNullOrEmpty(larpBinDir) && Directory.Exists(Path.Combine(larpBinDir, "fsr")))
+                e["LARP_FSR_PATH"] = Path.Combine(larpBinDir, "fsr");
+            else if (Directory.Exists(Paths.AmdFidelityFxDir))
+                e["LARP_FSR_PATH"] = Paths.AmdFidelityFxDir;
             // Add-ons the user owns on their console account (runtime-only: not part of the pipeline manifest).
             string owned = OwnedIds(cfg);
             if (owned.Length > 0) e["LARP_OWNED"] = owned;
@@ -880,6 +1104,16 @@ namespace GarudaLauncher
             e["LARP_XMA_PRIORITY"] = "1";
             e["LARP_TITLE_WATCHDOG"] = "0";
             e["LARP_SEND_AS_PREPARED"] = "0";
+            // ReBAR GPU Upload Heaps (Garuda 2.x / VODKA, LarpCity #5707): writes fed graphics heap & upload buffer
+            // objects in-place over CPU-mapped VRAM (D3D12_HEAP_TYPE_GPU_UPLOAD) where supported (Win11 24H2 + ReBAR),
+            // falling back automatically to the copy queue on older GPUs/OSes. Measured on RTX 3060 8 GB True 1080p
+            // Native SDR moving route: Avg 31.27 -> 34.12-34.73 FPS, Min5s 23.4 -> 31.0 FPS, P95 35.74 -> 31.61 ms,
+            // frames >33.33 ms cut to 8/1733 (99.54% >= 30 FPS), 0 visual change, 0 shader recompile.
+            if (!isLarpExt && (IsVodka(cfg.RunnerPath) || HasXess(cfg.RunnerPath)))
+            {
+                e["LARP_HEAP_DIRECT"] = "1";
+                e["LARP_OBJECT_DIRECT"] = "1";
+            }
             // NVIDIA float fast paths (AMER's own default). Translations are keyed by it: the cache was compiled once for
             // it (2026-12-14, 99,934 pipelines); G14 vs G12b: same visuals, base FPS +0-4%, no stall. Off on other vendors.
             if (IsNvidia()) e["LARP_HOST_FLOAT"] = "1";
@@ -1057,15 +1291,16 @@ namespace GarudaLauncher
                 if (kv.Key.StartsWith("LARP_", StringComparison.OrdinalIgnoreCase) || kv.Key.StartsWith("MIMALLOC_", StringComparison.OrdinalIgnoreCase))
                     e[kv.Key] = kv.Value;
             }
-            if (!preload && !e.ContainsKey("LARP_MODS_DIR"))
+            if (!preload)
             {
-                string music = CoreServices.BundledMusicFolder(cfg);
-                if (music != null)
+                if (!isLarpExt && !e.ContainsKey("LARP_MODS_DIR"))
                 {
-                    e["LARP_MODS_DIR"] = music;
-                    foreach (var mkv in CoreServices.BundledMusicEnv(cfg))
-                        e[mkv.Key] = mkv.Value;
+                    string music = CoreServices.BundledMusicFolder(cfg);
+                    if (music != null)
+                        e["LARP_MODS_DIR"] = music;
                 }
+                foreach (var mkv in CoreServices.BundledMusicEnv(cfg))
+                    e[mkv.Key] = mkv.Value;
             }
             return e;
         }

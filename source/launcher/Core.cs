@@ -2371,6 +2371,7 @@ namespace GarudaLauncher
             SaveConfig(cfg, padLayout);
             string cacheDir = GetCacheDir(cfg);
             Directory.CreateDirectory(cacheDir);
+            AmerBackend.SyncModsAcrossEngines(cfg);
             string argsStr = BuildArgsString(cfg, padLayout);
 
             // GARUDA_TEST_MUTED=1 (test harnesses): the game stays muted, so the launcher does not unmute it.
@@ -2396,6 +2397,7 @@ namespace GarudaLauncher
             if (psi.RedirectStandardError) psi.StandardErrorEncoding = Encoding.UTF8;
 
             bool amer = AmerBackend.IsAmer(cfg.RunnerPath);
+            bool isLarpExt = AmerBackend.IsLarpEngine(cfg.RunnerPath);
             if (amer)
             {
                 AmerBackend.BackupSaveOnce(cfg.Language);
@@ -2413,6 +2415,16 @@ namespace GarudaLauncher
                         psi.EnvironmentVariables.Remove(k);
                 foreach (var kv in AmerBackend.BuildEnv(cfg, st, false))
                     psi.EnvironmentVariables[kv.Key] = kv.Value;
+                if (isLarpExt && !cfg.ModsDisabled)
+                {
+                    // Prepend <larp-bin>\mods to PATH so AppleMusicVI.asi resolves ViceHook.dll cleanly (avoids Windows error 126).
+                    string larpMods = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(cfg.RunnerPath)), "mods");
+                    if (Directory.Exists(larpMods))
+                    {
+                        string curPath = psi.EnvironmentVariables["PATH"] ?? "";
+                        psi.EnvironmentVariables["PATH"] = larpMods + ";" + curPath;
+                    }
+                }
                 // (2026.12.19.8) the engine's log of this play, for later bug audits (the 3 newest kept, EngineCheck.cs)
                 string engineLog = EngineLogs.NextPath();
                 if (engineLog != null) psi.EnvironmentVariables["LARP_LOG_FILE"] = engineLog;
@@ -2552,7 +2564,7 @@ namespace GarudaLauncher
                 }
                 StartPreloadHeadroomThread(p.Id, Path.GetFileNameWithoutExtension(cfg.RunnerPath));
                 if (!testMuted) AudioUnmuter.StartUnmutePidThread(p.Id, Path.GetFileNameWithoutExtension(cfg.RunnerPath));
-                if (amer) AmerBackend.StartTitleThread(p);
+                if (amer) AmerBackend.StartTitleThread(p, isLarpExt);
             }
             else if (logWriter != null)
             {
@@ -2682,7 +2694,7 @@ namespace GarudaLauncher
                     p.BeginErrorReadLine();
                 }
                 try { p.PriorityClass = amer ? ProcessPriorityClass.Normal : ProcessPriorityClass.BelowNormal; } catch { }
-                if (amer) AmerBackend.StartTitleThread(p);
+                if (amer) AmerBackend.StartTitleThread(p, isLarpExt);
                 StartPreloadHeadroomThread(p.Id, Path.GetFileNameWithoutExtension(cfg.RunnerPath));
                 return p;
             }
@@ -3164,8 +3176,21 @@ namespace GarudaLauncher
             var env = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             if (cfg == null) return env;
             string folder = BundledMusicFolder(cfg);
-            if (folder == null) return env;
-            if (cfg.MusicApp == "all")
+            bool localCombinedMods = false;
+            if (folder == null && !cfg.ModsDisabled && !string.IsNullOrEmpty(cfg.RunnerPath))
+            {
+                try
+                {
+                    string bin = Path.GetDirectoryName(Path.GetFullPath(cfg.RunnerPath));
+                    if (!string.IsNullOrEmpty(bin) &&
+                        (File.Exists(Path.Combine(bin, @"mods\VISE\scripts\music_hub.luau")) ||
+                         File.Exists(Path.Combine(bin, @"mods\scripts\music_hub.luau"))))
+                        localCombinedMods = true;
+                }
+                catch { }
+            }
+            if (folder == null && !localCombinedMods) return env;
+            if (localCombinedMods || cfg.MusicApp == "all")
             {
                 env["GARUDA_MUSIC_COMBINED"] = "1";
                 string radio = (cfg.MusicRadio ?? "ytmusic").Trim().ToLowerInvariant();

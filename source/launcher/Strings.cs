@@ -831,6 +831,7 @@ namespace GarudaLauncher
             Add("eng_larp_downloading", "Mengunduh LARP More Better v0.7.0-hotfix2 ({0})…", "Downloading LARP More Better v0.7.0-hotfix2 ({0})…");
             Add("eng_larp_installed", "LARP More Better terpasang & aktif: {0}", "LARP More Better installed & active: {0}");
             Add("eng_larp_err", "Gagal memasang LARP More Better: {0}", "Failed to install LARP More Better: {0}");
+            Add("eng_mods_synced", "Mod disinkronkan ({0} file)", "Mods synced ({0} files)");
             Add("eng_cache_auto_tag", "Cache {0} (otomatis terdeteksi)", "{0} Cache (auto-detected)");
             Add("cache_larp_pack_compiled", "{0:N0} shader + {1} pack/katalog LARP terdeteksi (hanya compile yg belum)", "{0:N0} shaders + {1} LARP pack/catalog detected (only compiles missing)");
 

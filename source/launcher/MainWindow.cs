@@ -2355,6 +2355,11 @@ namespace GarudaLauncher
             _lastRunFailed = false;
             AppendConsoleLog("sys", "Launching: \"" + _cfg.RunnerPath + "\" " + CoreServices.BuildArgsString(_cfg, _padLayout));
 
+            // Release launcher Bluetooth/HID/XInput handles while the game runs so
+            // Garuda-Launcher never competes with the game over the Bluetooth link.
+            if (_padTimer != null) { try { _padTimer.Stop(); } catch { } }
+            GamepadBridge.PauseForGame();
+
             Process proc;
             string err = CoreServices.LaunchGameWithCapture(
                 _cfg,
@@ -2369,6 +2374,8 @@ namespace GarudaLauncher
                         _activeKind = "";
                         _lastRunFailed = (exitCode != 0);
                         AppendConsoleLog("sys", "Process exited with code " + exitCode.ToString(CultureInfo.InvariantCulture));
+                        GamepadBridge.ResumeAfterGame();
+                        if (_padTimer != null) { try { _padTimer.Start(); } catch { } }
                         SyncPictureFromGame();
                         RebuildNav();
                         UpdateBottomActionBar();
@@ -2379,6 +2386,8 @@ namespace GarudaLauncher
             if (!string.IsNullOrEmpty(err))
             {
                 _lastRunFailed = true;
+                GamepadBridge.ResumeAfterGame();
+                if (_padTimer != null) { try { _padTimer.Start(); } catch { } }
                 AppendConsoleLog("stderr", err);
                 SetStatus(err, Theme.AccentRed);
                 UpdateBottomActionBar();
@@ -2464,12 +2473,14 @@ namespace GarudaLauncher
                 _cfg.RunnerPath = AmerBackend.FindPerformanceRunner() ?? CoreServices.DefaultReleaseRunner();
             }
             _sys = CoreServices.ProbeSystem(_cfg.RunnerPath);
+            int syncedMods = AmerBackend.SyncModsAcrossEngines(_cfg);
             CoreServices.SaveConfig(_cfg, _padLayout);
             _cacheInfo = StorageProbe.InspectShaderCache(CoreServices.GetCacheDir(_cfg));
             CachePrefetch.StartBackground(CoreServices.GetCacheDir(_cfg));
             SwitchTab(_activeTab);
             UpdateBottomActionBar();
-            SetStatus(AmerBackend.EngineDisplayName(_cfg.RunnerPath) + " • " + CoreServices.GetCacheDir(_cfg), Theme.AccentCyan);
+            string syncSuffix = syncedMods > 0 ? (" • " + TF("eng_mods_synced", syncedMods)) : "";
+            SetStatus(AmerBackend.EngineDisplayName(_cfg.RunnerPath) + " • " + CoreServices.GetCacheDir(_cfg) + syncSuffix, Theme.AccentCyan);
         }
 
         private void BrowseLarpExeInteractive()
@@ -4881,9 +4892,12 @@ namespace GarudaLauncher
                 _cfg.RunnerPath = v;
                 _cfg.EngineChoice = AmerBackend.IsLarpEngine(v) ? "larp" : "garuda";
                 if (_cfg.EngineChoice == "larp") _cfg.LarpRunnerPath = v;
+                int syncedMods = AmerBackend.SyncModsAcrossEngines(_cfg);
                 CoreServices.SaveConfig(_cfg, _padLayout);
                 _cacheInfo = StorageProbe.InspectShaderCache(CoreServices.GetCacheDir(_cfg));
                 SwitchTab("settings");
+                if (syncedMods > 0)
+                    SetStatus(AmerBackend.EngineDisplayName(_cfg.RunnerPath) + " • " + TF("eng_mods_synced", syncedMods), Theme.AccentGreen);
             });
             rCb.HorizontalAlignment = HorizontalAlignment.Stretch;
             rCb.Width = double.NaN;

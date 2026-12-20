@@ -2,6 +2,38 @@
 
 Semua perubahan penting Garuda Launcher dan engine garuda.exe dicatat di sini.
 
+## [0.0.8] - 2026-12-21
+
+- **True 1:1 1080p Native SDR Stability Optimization (Zero Downscale, Zero Visual Loss, Zero Shader Recompile):** Automatically enables ReBAR CPU-mapped GPU Upload Heaps (`LARP_HEAP_DIRECT=1`, `LARP_OBJECT_DIRECT=1`) on Garuda 2.x engines where Windows 11 24H2 + ReBAR are supported (automatic safe fallback on older systems), paired with `LARP_PRESENT_QUEUE=1` and `LARP_REFLEX=off` when Frame Generation is disabled. On an RTX 3060 8 GB + i7-12700F moving/360°-pan route at True 1:1 `1920x1080` Native SDR (no DLSS, no FrameGen, no visual reduction):
+  - **Base Rendered FPS:** `31.27 → 34.12–34.73 FPS` (`34.28 FPS` with all music & gameplay mods active)
+  - **Lowest 5-second dip (`Min5s`):** `23.4 → 31.0–32.4 FPS` (`+7.6` to `+9.0 FPS`, never dropping below 30 FPS)
+  - **Frame pacing:** `P50 29.22 ms`, `P95 31.04–31.61 ms` (down from `35.74 ms`), median frame-to-frame jitter `2.24 → 0.18–0.19 ms`, **`99.54%–99.83%` of frames ≥ 30 FPS** (`3–8` frames `> 33.33 ms` across `1,733–1,751` frames, `0` frames `> 250 ms`).
+- **Bluetooth Controller Low-Latency Overhaul (`garuda.exe 2.4.7-garuda` + Launcher):**
+  - Engine (`gameinput`): Upgraded GameInput & SDL threads to Win32 `CREATE_WAITABLE_TIMER_HIGH_RESOLUTION` (`2 ms` / `500 Hz` polling, zero busy-wait), `THREAD_PRIORITY_ABOVE_NORMAL`, shrunk Bluetooth PlayStation HID input buffer (`32 → 2` reports) with queue flush, and offloaded blocking Bluetooth rumble/trigger writes onto an async coalesced writer (`16 ms`, instant bypass for stop/release) so BT writes never stall sticks or buttons (`202/202` GameInput unit tests passing).
+  - Launcher (`Gamepad.cs`, `MainWindow.cs`): Pauses launcher HID polling while the game is running to eliminate dual-process Bluetooth HID contention, and applies the same 2-report HID buffer limit in launcher UI.
+- **LARP More Better (`larp.exe`) Blank White Screen Fix & Full Package Installer:**
+  - Automatically hides Windows 11's `50x50` `UAC_InputIndicatorOverlayWnd` / `UAC Input Indicator` overlay on `larp.exe` startup so DXGI attaches cleanly to `sgaWindowClass` (`Americas`) instead of rendering into a hidden 50x50 corner box.
+  - Upgraded the one-click LARP More Better installer to the full `141.5 MB` `LarpMoreBetter-0.7.0-hotfix2.zip` (SHA-256 verified) and preserved LMB's own `bin/streamline`, `bin/dlss`, and `bin/fsr` libraries.
+  - Prepends `<larp-bin>\mods` to `PATH` when launching `larp.exe`, fixing `AppleMusicVI.asi` Windows `error 126` (`ViceHook.dll` lookup).
+- **Automatic 2-Way Mod Sync on Engine Switch (`Garuda` ↔ `LARP More Better`):** Switching engines in **Home** or **Settings** (and before launch) now automatically syncs bundled Music Apps and user `.asi`/Luau mods between `garuda_engine\bin\mods` and `larp_engine\bin\mods` while preserving `.toml`/`.ini` configs and preventing duplicate `vise_loader.dll` / `xinput1_4.dll` loads.
+- **Fixed F8 Garuda Music Hub & Upgraded Bundled VISE:** Rewrote `music_hub.luau` to use verified `vise.ui.draw_rect` / `draw_text` / `draw_image` APIs (zero Luau errors, renders real Spotify / Apple Music / YouTube Music icons) and upgraded bundled `vise_core.dll` & `vise-luau.asi`.
+- **Zero-Recompile Upgrade from v0.0.3–v0.0.7:** `garuda.exe 2.4.7-garuda` keeps the shader translator (`larp-shader/`) and `shader-replace/` 100% untouched (`translation identity` unchanged), so existing `garuda_engine/cache/` from v0.0.3–v0.0.7 reuses all compiled shaders with **`0` recompile**.
+
+- **Optimasi Stabilitas True 1:1 1080p Native SDR (Tanpa Downscale, Nol Pengurangan Visual, Nol Shader Recompile):** Mengaktifkan otomatis ReBAR GPU Upload Heaps (`LARP_HEAP_DIRECT=1`, `LARP_OBJECT_DIRECT=1`) pada engine Garuda 2.x di sistem Windows 11 24H2 + ReBAR (fallback aman otomatis di PC tanpa ReBAR), dipadukan dengan `LARP_PRESENT_QUEUE=1` dan `LARP_REFLEX=off` saat Frame Generation mati. Hasil uji rute bergerak + pan 360° pada RTX 3060 8 GB + i7-12700F True 1:1 `1920x1080` Native SDR (tanpa DLSS, tanpa FrameGen, tanpa pengurangan visual):
+  - **Base Rendered FPS:** `31.27 → 34.12–34.73 FPS` (`34.28 FPS` dengan semua mod musik & gameplay aktif)
+  - **Drop terendah per jendela 5 detik (`Min5s`):** `23.4 → 31.0–32.4 FPS` (`+7.6` s/d `+9.0 FPS`, tidak drop di bawah 30 FPS)
+  - **Stabilitas frame:** `P50 29.22 ms`, `P95 31.04–31.61 ms` (turun dari `35.74 ms`), jitter antar-frame `2.24 → 0.18–0.19 ms`, **`99.54%–99.83%` frame ≥ 30 FPS** (`3–8` frame `> 33.33 ms` dari `1,733–1,751` frame, `0` frame `> 250 ms`).
+- **Perbaikan Input Lag Controller Bluetooth (`garuda.exe 2.4.7-garuda` + Launcher):**
+  - Engine (`gameinput`): Beralih ke Win32 `CREATE_WAITABLE_TIMER_HIGH_RESOLUTION` (`2 ms` / `500 Hz`, nol busy-wait), prioritas `AboveNormal`, mengecilkan buffer HID Bluetooth PlayStation (`32 → 2` report) + flush antrean, serta memisahkan penulisan rumble/trigger Bluetooth ke thread asinkron (`16 ms` coalesce, langsung lewat saat stop/release) agar stik tidak pernah delay.
+  - Launcher (`Gamepad.cs`, `MainWindow.cs`): Menjeda polling HID launcher otomatis selama game berjalan agar tidak berebut handle Bluetooth HID dengan game.
+- **Perbaikan Layar Putih Blank LARP More Better (`larp.exe`) & Installer Penuh:**
+  - Otomatis menyembunyikan jendela sistem `50x50` `UAC_InputIndicatorOverlayWnd` / `UAC Input Indicator` di Windows 11 saat `larp.exe` mulai, sehingga swapchain D3D12 langsung menempel ke jendela game `Americas` (tidak lagi blank putih).
+  - Unduhan satu klik LARP More Better ditingkatkan ke arsip penuh `141.5 MB` `LarpMoreBetter-0.7.0-hotfix2.zip` (verifikasi SHA-256) dan memakai library `streamline`/`dlss`/`fsr` bawaan LMB.
+  - Menambahkan `<larp-bin>\mods` ke `PATH` proses `larp.exe` sehingga `AppleMusicVI.asi` bebas dari error Windows `126`.
+- **Sinkronisasi Mod Otomatis 2-Arah Saat Ganti Engine (`Garuda` ↔ `LARP More Better`):** Mengganti engine di **Beranda** atau **Pengaturan** (serta sebelum meluncurkan game) kini otomatis menyinkronkan mod Aplikasi Musik dan mod `.asi`/Luau user antar `garuda_engine\bin\mods` dan `larp_engine\bin\mods` tanpa menimpa konfigurasi `.toml`/`.ini` dan tanpa bentrok `vise_loader.dll`.
+- **Perbaikan Menu F8 Garuda Music Hub & Upgrade VISE Bawaan:** Memperbaiki API gambar di `music_hub.luau` (`0` error Luau, menampilkan ikon asli Spotify / Apple Music / YouTube Music) dan memperbarui `vise_core.dll` & `vise-luau.asi`.
+- **Update dari v0.0.3–v0.0.7 Tanpa Recompile Ulang Shader:** `garuda.exe 2.4.7-garuda` tidak mengubah translator shader (`larp-shader/`) maupun `shader-replace/`, sehingga cache shader dari v0.0.3–v0.0.7 langsung terpakai ulang dengan **`0` recompile**.
+
 ## [0.0.7] - 2026-12-20
 
 - **Mods → Music Apps (Combined Spotify + Apple Music + YouTube Music):** All three apps now run together on the 3D in-game phone menu by default (`All`), or individually (`Spotify`, `Apple Music`, `YouTube Music`, `Off`). Choose which service owns the in-car custom radio station under **Car Radio Station (Combined Mode)**.

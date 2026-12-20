@@ -713,6 +713,14 @@ namespace GarudaLauncher
         private static extern bool HidD_GetFeature(IntPtr hidDeviceObject, byte[] reportBuffer, uint reportBufferLength);
 
         [DllImport("hid.dll")]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool HidD_SetNumInputBuffers(IntPtr hidDeviceObject, uint numberBuffers);
+
+        [DllImport("hid.dll")]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool HidD_FlushQueue(IntPtr hidDeviceObject);
+
+        [DllImport("hid.dll")]
         private static extern int HidP_GetCaps(IntPtr preparsedData, out HIDP_CAPS capabilities);
 
         [DllImport("hid.dll")]
@@ -1169,6 +1177,27 @@ namespace GarudaLauncher
                 _hidRescanNeeded = true;
             }
             if (_wakeEvent != IntPtr.Zero) SetEvent(_wakeEvent);
+        }
+
+        public static void PauseForGame()
+        {
+            Shutdown();
+            lock (_hidLock)
+            {
+                _scanThread = null;
+            }
+        }
+
+        public static void ResumeAfterGame()
+        {
+            lock (_hidLock)
+            {
+                _shutdown = false;
+                _scanThread = null;
+                if (_stopEvent != IntPtr.Zero) ResetEvent(_stopEvent);
+                _hidRescanNeeded = true;
+            }
+            ProbeInitial();
         }
 
         public static void Shutdown()
@@ -1675,8 +1704,19 @@ namespace GarudaLauncher
                 _hidReaders.Add(entry);
             }
 
+            if (bluetooth)
+            {
+                try
+                {
+                    HidD_SetNumInputBuffers(hRead, 2);
+                    HidD_FlushQueue(hRead);
+                }
+                catch { }
+            }
+
             var th = new Thread(delegate() { HidReaderLoop(entry); });
             th.IsBackground = true;
+            th.Priority = ThreadPriority.AboveNormal;
             th.Name = "GarudaHidReader";
             th.Start();
         }
