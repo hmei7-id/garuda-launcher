@@ -3,7 +3,7 @@
 // (launcher, engine, mods, language), keeping saves, the shader cache and the user's mod settings.
 // Each release's SHA256SUMS.txt is signed (SHA256SUMS.txt.sig, RSA-3072/SHA-256) with the release key, whose private half
 // stays on the maintainer's PC: nothing is installed unless that signature checks against the key built in here.
-// MANIFEST.txt (hash of each package file) picks the small -launcher.zip when no file under garuda_engine/ changed.
+// MANIFEST.txt identifies changes to the installed engine before the full Windows package is installed.
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -15,6 +15,13 @@ using System.Net;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
+
+[assembly: System.Reflection.AssemblyTitle(GarudaLauncher.Program.LauncherName)]
+[assembly: System.Reflection.AssemblyProduct(GarudaLauncher.Program.LauncherName)]
+[assembly: System.Reflection.AssemblyCompany(GarudaLauncher.Program.Publisher)]
+[assembly: System.Reflection.AssemblyVersion(GarudaLauncher.Updater.Version + ".0")]
+[assembly: System.Reflection.AssemblyFileVersion(GarudaLauncher.Updater.Version + ".0")]
+[assembly: System.Reflection.AssemblyInformationalVersion(GarudaLauncher.Updater.Version)]
 
 namespace GarudaLauncher
 {
@@ -30,10 +37,7 @@ namespace GarudaLauncher
         public string SumsUrl = "";
         public string SigUrl = "";
         public string ManifestUrl = "";
-        public string SmallZipUrl = "";
-        public string SmallZipName = "";
-        /// <summary>Set by Download: the small launcher-only zip was enough / an engine build changes (new shader warm-up).</summary>
-        public bool Small;
+        /// <summary>Set by Download when an engine build changes (new shader warm-up).</summary>
         public bool EngineChanged;
         public int ChangedFiles = -1;
         public long DownloadBytes;
@@ -42,10 +46,9 @@ namespace GarudaLauncher
     public static class Updater
     {
         /// <summary>This build's version; the release tag is "v" + this.</summary>
-        public const string Version = "0.0.5";
+        public const string Version = "0.0.6";
         public const string DefaultRepo = "hmei7-id/garuda-launcher";
         const string ZipSuffix = "-win64.zip";
-        const string SmallSuffix = "-launcher.zip";
         /// <summary>Public half of the release signing key (RSA-3072).</summary>
         const string PublicKeyXml = "<RSAKeyValue><Modulus>r6cvO96d+/dbIriJEbWPt89B54lXVsYIs/w3JU4n9JImK/mHipD8kW6aM9LUqZFKuU7vuN0Yd2aWVpQZy4JT+0CTIZrMnaUk+BB4rx9gSJvzW7O37MyjXKwlIhAoF0qNVPS8OOfjTtutnfqYzLAg5o621ahh7USh0MvbClDz2uSXbA38w8fDtrM5j/1fsR5D15/WqujbxkJCBHrGDx2/Ozk7/JLfq5vKphS4Qvh/7MBUOpb/DA5WNZwuKUfHgFxa0FDPP7aB1zMdMKGleYFZTtoIBTPJVIi0eonMgqWeK9szdCgloxKz+ZZakxf6GfTjuqYCjcHmXr2rVpoSzXK/TKu251kxboP2fNEMNeMxhzS5yI55JADnuMStb+YHj6HUe8Py8WpVYn7r9FaQLGTYun1EljmSBcgU7Ynm0X5w6sy44zlBbLvP8Pr2CSGez8qnQFh3wjVofqu82dlr51DQ/tlRXKC9yKensnNHtEqT4gbOJyZksLftrpxtOZXT5EWd</Modulus><Exponent>AQAB</Exponent></RSAKeyValue>";
         const string Root = "Garuda-Launcher/";
@@ -225,7 +228,6 @@ namespace GarudaLauncher
                     string url = m.Groups[1].Value;
                     string name = Uri.UnescapeDataString(url.Substring(url.LastIndexOf('/') + 1));
                     if (name.EndsWith(ZipSuffix, StringComparison.OrdinalIgnoreCase)) { u.ZipUrl = url; u.ZipName = name; }
-                    else if (name.EndsWith(SmallSuffix, StringComparison.OrdinalIgnoreCase)) { u.SmallZipUrl = url; u.SmallZipName = name; }
                     else if (name.Equals("SHA256SUMS.txt", StringComparison.OrdinalIgnoreCase)) u.SumsUrl = url;
                     else if (name.Equals("SHA256SUMS.txt.sig", StringComparison.OrdinalIgnoreCase)) u.SigUrl = url;
                     else if (name.Equals("MANIFEST.txt", StringComparison.OrdinalIgnoreCase)) u.ManifestUrl = url;
@@ -300,8 +302,7 @@ namespace GarudaLauncher
             return d;
         }
 
-        /// <summary>Compares MANIFEST.txt with this package: files that differ (or are missing), leaving out the user's
-        /// kept files and bin\garuda.exe (a copy of a cpu\ build). None under garuda_engine/ → the small zip is enough.</summary>
+        /// <summary>Counts changed files and checks for an engine build change using the signed manifest.</summary>
         static void PlanFiles(UpdateInfo u, Dictionary<string, string> manifest)
         {
             var changed = new List<string>();
@@ -320,14 +321,11 @@ namespace GarudaLauncher
             u.ChangedFiles = changed.Count;
             u.EngineChanged = changed.Any(r => r.StartsWith("garuda_engine/cpu/", StringComparison.OrdinalIgnoreCase)
                                                && r.EndsWith(".exe", StringComparison.OrdinalIgnoreCase));
-            u.Small = !string.IsNullOrEmpty(u.SmallZipUrl)
-                      && !changed.Any(r => r.StartsWith("garuda_engine/", StringComparison.OrdinalIgnoreCase));
         }
 
-        /// <summary>Checks the signature of the release's SHA256SUMS.txt, picks the small launcher-only zip when
-        /// MANIFEST.txt shows nothing under garuda_engine/ changed (else the full zip), downloads it to
+        /// <summary>Checks the signature of the release's SHA256SUMS.txt and downloads the full Windows package to
         /// %GarudaAppData%\updates and checks its SHA-256. Returns the zip path, or null with <paramref name="error"/>.</summary>
-        public static string Download(UpdateInfo u, Action<long, long> progress, out string error)
+        public static string Download(UpdateInfo u, Action<long, long> progress, out string error, Action verifying = null)
         {
             error = null;
             if (u == null || string.IsNullOrEmpty(u.ZipUrl) || string.IsNullOrEmpty(u.SumsUrl))
@@ -345,15 +343,14 @@ namespace GarudaLauncher
                 if (!VerifySignature(sumsBytes, sig)) { error = "SHA256SUMS.txt is not signed with the release key"; return null; }
                 var sums = ParseSums(Encoding.UTF8.GetString(sumsBytes));
 
-                u.Small = false; u.EngineChanged = true; u.ChangedFiles = -1;
+                u.EngineChanged = true; u.ChangedFiles = -1;
                 string manSha;
                 if (!string.IsNullOrEmpty(u.ManifestUrl) && sums.TryGetValue("MANIFEST.txt", out manSha))
                 {
                     byte[] man = GetBytes(u.ManifestUrl, 20000);
                     if (Sha256(man) == manSha) PlanFiles(u, ParseSums(Encoding.UTF8.GetString(man)));
                 }
-                string name = u.Small ? u.SmallZipName : u.ZipName;
-                string url = u.Small ? u.SmallZipUrl : u.ZipUrl;
+                string name = u.ZipName;
                 string want;
                 if (!sums.TryGetValue(name, out want)) { error = "SHA256SUMS.txt does not list " + name; return null; }
 
@@ -364,7 +361,7 @@ namespace GarudaLauncher
                     if (!old.Equals(zip, StringComparison.OrdinalIgnoreCase)) { try { File.Delete(old); } catch { } }
 
                 if (File.Exists(zip) && Sha256(zip) == want) { u.DownloadBytes = new FileInfo(zip).Length; return zip; }   // already downloaded
-                var req = Request(url, 30000);
+                var req = Request(u.ZipUrl, 30000);
                 req.Accept = "application/octet-stream";
                 using (var resp = (HttpWebResponse)req.GetResponse())
                 using (var src = resp.GetResponseStream())
@@ -372,6 +369,7 @@ namespace GarudaLauncher
                 {
                     long total = resp.ContentLength, done = 0;
                     var buf = new byte[1 << 16];
+                    if (progress != null) progress(done, total);
                     int n;
                     while ((n = src.Read(buf, 0, buf.Length)) > 0)
                     {
@@ -381,6 +379,7 @@ namespace GarudaLauncher
                     }
                 }
                 u.DownloadBytes = new FileInfo(part).Length;
+                if (verifying != null) verifying();
                 string got = Sha256(part);
                 if (got != want)
                 {
@@ -470,14 +469,15 @@ namespace GarudaLauncher
                         files.Add(rel.Replace('/', '\\'));
                     }
                 }
-                // The small zip has no garuda_engine\ files: launcher, assets and docs only.
-                bool small = !files.Any(f => f.StartsWith(@"garuda_engine\", StringComparison.OrdinalIgnoreCase));
+                const string engineBin = @"garuda_engine\bin\garuda.exe";
                 if (!files.Contains("Garuda-Launcher.exe", StringComparer.OrdinalIgnoreCase)
-                    || (!small && !files.Contains(@"garuda_engine\bin\garuda.exe", StringComparer.OrdinalIgnoreCase)))
+                    || !files.Contains(engineBin, StringComparer.OrdinalIgnoreCase))
                     return "the zip is not a Garuda-Launcher package";
 
-                // The CPU build in use (Auto Setting may have put the Alder Lake build in bin) is kept after the update.
-                bool onAdl = !small && SameFile(Path.Combine(root, @"garuda_engine\bin\garuda.exe"), Path.Combine(root, @"garuda_engine\cpu\garuda-adl.exe"));
+                // Select the matching staged CPU build before comparing or replacing the installed engine.
+                const string engineAdl = @"garuda_engine\cpu\garuda-adl.exe";
+                bool onAdl = File.Exists(Path.Combine(stage, engineAdl))
+                    && SameFile(Path.Combine(root, engineBin), Path.Combine(root, engineAdl));
 
                 if (!CanWriteInstall()) return NoWrite;
 
@@ -493,13 +493,13 @@ namespace GarudaLauncher
                     {
                         string dst = Path.Combine(root, rel);
                         if (File.Exists(dst) && Keep(rel)) continue;
-                        if (SameFile(Path.Combine(stage, rel), dst)) continue;
+                        string sourceRel = onAdl && rel.Equals(engineBin, StringComparison.OrdinalIgnoreCase) ? engineAdl : rel;
+                        string src = Path.Combine(stage, sourceRel);
+                        if (SameFile(src, dst)) continue;
                         if (!rel.Equals("Garuda-Launcher.exe", StringComparison.OrdinalIgnoreCase)) rb.Save(rel);
                         Directory.CreateDirectory(Path.GetDirectoryName(dst));
-                        File.Copy(Path.Combine(stage, rel), dst, true);
+                        File.Copy(src, dst, true);
                     }
-                    if (onAdl)
-                        File.Copy(Path.Combine(root, @"garuda_engine\cpu\garuda-adl.exe"), Path.Combine(root, @"garuda_engine\bin\garuda.exe"), true);
                     rb.Commit();
                 }
                 catch (Exception ex)

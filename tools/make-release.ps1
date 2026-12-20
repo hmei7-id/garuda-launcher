@@ -1,8 +1,7 @@
 # Builds the GitHub release assets of Garuda Launcher from release\Garuda-Launcher into dist\:
 #   Garuda-Launcher-<ver>-win64.zip     full package (launcher, engine, mods, language)
-#   Garuda-Launcher-<ver>-launcher.zip  small package: every file outside garuda_engine\ (launcher-only updates)
-#   MANIFEST.txt                        SHA-256 of each package file (the updater picks the small zip with it)
-#   SHA256SUMS.txt                      SHA-256 of the two zips and MANIFEST.txt
+#   MANIFEST.txt                        SHA-256 of each package file
+#   SHA256SUMS.txt                      SHA-256 of the Windows zip and MANIFEST.txt
 #   SHA256SUMS.txt.sig                  RSA-3072 / SHA-256 signature of SHA256SUMS.txt (base64)
 # The private signing key never goes into the repository (default: %USERPROFILE%\.garuda-release\signing-key.xml).
 # Launchers from 2026.12.19.4 on install only releases whose signature checks against the public key built into them.
@@ -65,14 +64,12 @@ function New-Zip([string]$path, $entries) {
 
 $utf8 = New-Object Text.UTF8Encoding($false)
 $full = "Garuda-Launcher-$Version-win64.zip"
-$small = "Garuda-Launcher-$Version-launcher.zip"
 New-Zip (Join-Path $dist $full) $files
-New-Zip (Join-Path $dist $small) ($files | Where-Object { -not $_.Rel.StartsWith('garuda_engine/') })
 
 $manifest = ($files | ForEach-Object { "$(Get-Sha $_.Full)  $($_.Rel)" }) -join "`n"
 [IO.File]::WriteAllText((Join-Path $dist 'MANIFEST.txt'), $manifest + "`n", $utf8)
 
-$sums = (@($full, $small, 'MANIFEST.txt') | ForEach-Object { "$(Get-Sha (Join-Path $dist $_))  $_" }) -join "`n"
+$sums = (@($full, 'MANIFEST.txt') | ForEach-Object { "$(Get-Sha (Join-Path $dist $_))  $_" }) -join "`n"
 $sumsPath = Join-Path $dist 'SHA256SUMS.txt'
 [IO.File]::WriteAllText($sumsPath, $sums + "`n", $utf8)
 
@@ -96,4 +93,4 @@ try {
 } finally { $rsa.Dispose() }
 
 Get-ChildItem $dist -File | ForEach-Object { '{0,-44} {1,12:N0} bytes' -f $_.Name, $_.Length }
-"FILES=$($files.Count) SMALL_FILES=$(($files | Where-Object { -not $_.Rel.StartsWith('garuda_engine/') }).Count)"
+"FILES=$($files.Count)"

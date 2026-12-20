@@ -491,13 +491,22 @@ namespace GarudaLauncher
             Add("rt_badge_present", "Terpasang ({0})", "Verified (Present · {0})");
             Add("rt_badge_missing", "Tidak Ada", "Missing");
             Add("rt_badge_busy", "Menginstal...", "Installing...");
+            Add("rt_badge_failed", "Instalasi gagal", "Install failed");
             Add("rt_btn_install", "Instal", "Install");
+            Add("rt_btn_retry", "Coba lagi", "Retry");
             Add("rt_btn_import", "Impor", "Import");
             Add("rt_btn_folder", "Folder", "Folder");
             Add("rt_missing_prefix", "Kurang: {0}", "Missing: {0}");
             Add("rt_present_note", "Terpasang & terverifikasi baca-saja di {0}", "Present (read-only verified) at {0}");
             Add("rt_sdl_note", "Catatan: SDL3 tidak diperlukan — Garuda memakai kontrol native Win32 / XInput / HID PS3.", "Note: SDL3 is omitted — Garuda uses native Win32 / XInput / PS3 HID input.");
             Add("rt_busy_warn", "Sedang menjalankan proses lain — tunggu selesai sebelum menginstal runtime.", "Another operation is active — wait for it to finish first.");
+            Add("rt_phase_preparing", "Menyiapkan instalasi…", "Preparing installation…");
+            Add("rt_phase_downloading", "Mengunduh…", "Downloading…");
+            Add("rt_phase_extracting", "Mengekstrak paket…", "Extracting package…");
+            Add("rt_phase_verifying", "Memeriksa SHA-256…", "Verifying SHA-256…");
+            Add("rt_progress_count", "Memproses {0}/{1} runtime", "{0}/{1} runtime packages processed");
+            Add("rt_result_success", "{0} runtime berhasil dipasang", "{0} runtime package(s) installed");
+            Add("rt_result_failed", "{0} berhasil dipasang, {1} gagal. Lihat Konsol untuk detail.", "{0} installed, {1} failed. See Console for details.");
             Add("rt_install_done", "Instalasi runtime selesai. Status diperiksa ulang.", "Runtime installation finished. Status rechecked.");
             Add("rt_install_failed", "{0} runtime gagal dipasang. Buka Konsol untuk melihat detailnya.", "{0} runtime package(s) failed to install. See Console for details.");
             Add("rt_import_done", "Impor file ke {0} selesai.", "Imported runtime file(s) into {0}.");
@@ -690,7 +699,7 @@ namespace GarudaLauncher
             Add("trim_confirm", "Tutup aplikasi latar berikut untuk membebaskan sekitar {1} MB RAM?\n\n{0}\n\nAplikasi ini bisa dibuka lagi kapan saja.", "Close these background apps to free about {1} MB of RAM?\n\n{0}\n\nThey can be reopened at any time.");
             Add("trim_done", "RAM dibebaskan sekitar {0} MB ({1}).", "Freed about {0} MB ({1}).");
             Add("look_title", "Tampilan", "Appearance");
-            Add("look_sub", "Palet warna launcher (Merah Garuda liquid glass, atau gaya Whiskey v0.7.0), tema HUD dalam game, dan layar pembuka. Nama GARUDA, logo, dan badge LAM DEV tidak berubah.", "Launcher colour palette (Whiskey v0.7.0 UI port), in-game HUD theme and start splash. The GARUDA name, logo and LAM DEV badge never change.");
+            Add("look_sub", "Palet warna launcher (Merah Garuda liquid glass, atau gaya Whiskey v0.7.0), tema HUD dalam game, dan layar pembuka.", "Launcher colour palette (Whiskey v0.7.0 UI port), in-game HUD theme and start splash.");
             Add("pal_hdr", "Palet Launcher", "Launcher Palette");
             Add("pal_garuda", "Merah Garuda (Liquid Glass)", "Garuda Red (Liquid Glass)");
             Add("pal_garuda_h", "Merah Garuda dengan aksen emas dan kartu kaca ringan — tampilan default.", "Garuda red with a gold accent and light glass cards — the default look.");
@@ -721,7 +730,7 @@ namespace GarudaLauncher
             Add("ovl_chalk", "Chalk (Terang)", "Chalk (Light)");
             Add("ovl_saved", "Tema HUD disimpan — berlaku saat game dimulai berikutnya.", "HUD theme saved — applies on the next game start.");
             Add("look_brand_hdr", "Identitas GARUDA", "GARUDA Identity");
-            Add("look_brand_h", "Logo, nama GARUDA, badge LAM DEV dan banner tetap memakai warna aslinya di semua palet. Semua fitur launcher (pengaturan, mod, runtime, konsol, diagnostik, backup & alat) tetap sama.", "The logo, GARUDA name, LAM DEV badge and banner keep their own colours in every palette. Every launcher feature (settings, mods, runtimes, console, diagnostics, backups & tools) stays the same.");
+            Add("look_brand_h", "Logo, nama GARUDA, label hmei7.id dan banner memakai warna aslinya di semua palet.", "The logo, GARUDA name, hmei7.id badge and banner keep their original colours across palettes.");
             Add("con_open_logs", "Buka Folder Log", "Open Logs Folder");
 
             // Save Game page (SaveGames.cs / SaveGamesUi.cs)

@@ -1,21 +1,15 @@
-## Which ZIP should I use?
+## Install or update
 
-| Asset | Use it for |
-|---|---|
-| **Garuda-Launcher-{{version}}-win64.zip** | A fresh installation or a missing engine. Includes the launcher, Windows engine, artwork, optional mods and Indonesian subtitles. |
-| **Garuda-Launcher-{{version}}-launcher.zip** | An existing Garuda installation with compatible engine files. Includes the launcher, artwork and docs. Requires the existing **garuda_engine** folder. |
+**Garuda-Launcher-{{version}}-win64.zip** contains the Windows launcher and engine, artwork, optional mods and the Indonesian subtitle pack.
 
-1. **Fresh install.** Extract **-win64.zip** to a writable folder. Open **Garuda-Launcher.exe** and point it to your own game folder if needed.
-2. **Automatic update.** Close the game, then open your existing **Garuda-Launcher.exe**. It checks for updates and picks the appropriate ZIP. Use **Home → Check for Updates** if needed.
-3. **Manual launcher-only update.** Close the game and launcher. Extract **-launcher.zip** and copy the contents of its **Garuda-Launcher** folder into the existing folder that contains **Garuda-Launcher.exe** and **garuda_engine**. Reopen the EXE and check the version in **Tools & Saves → Launcher Update**.
+1. **Fresh or manual installation.** Extract the whole ZIP to a writable folder. Open **Garuda-Launcher.exe** from the extracted folder and select your game folder if needed.
+2. **Automatic update.** Close the game, then open your existing **Garuda-Launcher.exe**. It downloads and verifies the latest **-win64.zip**. Use **Home → Check for Updates** if needed. Use this method to keep the installed shader cache and mod settings.
+3. Check the installed version under **Tools & Saves → Launcher Update**.
 
-## Pilih ZIP yang mana?
+## Instalasi dan update
 
-| Paket | Gunakan untuk |
-|---|---|
-| **Garuda-Launcher-{{version}}-win64.zip** | Instalasi baru atau saat engine belum ada. Berisi launcher, engine Windows, aset tampilan, mod opsional, dan subtitle Indonesia. |
-| **Garuda-Launcher-{{version}}-launcher.zip** | Instalasi Garuda yang sudah memiliki engine kompatibel. Berisi launcher, aset tampilan, dan dokumentasi. Memerlukan folder **garuda_engine** yang sudah ada. |
+**Garuda-Launcher-{{version}}-win64.zip** berisi launcher dan engine Windows, aset tampilan, mod opsional, dan subtitle Indonesia.
 
-1. **Instalasi baru.** Ekstrak **-win64.zip** ke folder yang dapat ditulisi. Buka **Garuda-Launcher.exe** dan pilih folder game milik Anda bila diperlukan.
-2. **Update otomatis.** Tutup game, lalu buka **Garuda-Launcher.exe** yang sudah terpasang. Launcher memeriksa update dan memilih ZIP yang sesuai. Gunakan **Beranda → Cek Update** bila perlu.
-3. **Update manual khusus launcher.** Tutup game dan launcher. Ekstrak **-launcher.zip** dan salin isi folder **Garuda-Launcher** ke folder lama yang berisi **Garuda-Launcher.exe** serta **garuda_engine**. Buka EXE kembali dan cek versi di **Backup & Alat → Update Launcher**.
+1. **Instalasi baru atau manual.** Ekstrak seluruh ZIP ke folder yang dapat ditulisi. Buka **Garuda-Launcher.exe** dari folder hasil ekstrak dan pilih folder game bila diperlukan.
+2. **Update otomatis.** Tutup game, lalu buka **Garuda-Launcher.exe** yang sudah terpasang. Launcher mengunduh dan memverifikasi **-win64.zip** terbaru. Gunakan **Beranda → Cek Update** bila perlu. Cara ini mempertahankan cache shader dan pengaturan mod yang sudah terpasang.
+3. Periksa versi yang terpasang di **Backup & Alat → Update Launcher**.

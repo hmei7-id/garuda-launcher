@@ -3714,8 +3714,19 @@ namespace GarudaLauncher
         public List<RuntimeMember> Members = new List<RuntimeMember>();
     }
 
+    public enum RuntimeInstallStage
+    {
+        Preparing,
+        Downloading,
+        Extracting,
+        Verifying,
+        Installing
+    }
+
     public static class RuntimeManager
     {
+        private const string InstallStagePrefix = "GARUDA_RUNTIME_STAGE=";
+
         private sealed class PackageDef
         {
             public string Id;
@@ -4050,7 +4061,8 @@ namespace GarudaLauncher
         /// <summary>
         /// Installs or repairs a single runtime package ONLY when explicitly requested by user click.
         /// </summary>
-        public static bool InstallPackage(RuntimePackageStatus pkg, LauncherConfig cfg, Action<string> log)
+        public static bool InstallPackage(RuntimePackageStatus pkg, LauncherConfig cfg, Action<string> log,
+            Action<RuntimeInstallStage> progress = null)
         {
             if (pkg == null) return false;
             PackageDef def = null;
@@ -4070,6 +4082,7 @@ namespace GarudaLauncher
             sb.AppendLine("$dest = " + PsEscape(dir));
             sb.AppendLine("New-Item -ItemType Directory -Force -Path $dest | Out-Null");
             sb.AppendLine("function Get-RuntimeDownload([string]$url, [string]$file) {");
+            sb.AppendLine("  Write-Output '" + InstallStagePrefix + "Downloading'");
             sb.AppendLine("  if (Get-Command curl.exe -ErrorAction SilentlyContinue) {");
             sb.AppendLine("    & curl.exe --location --fail --silent --show-error --connect-timeout 20 --max-time 600 --retry 2 --retry-max-time 600 --output $file $url");
             sb.AppendLine("    if ($LASTEXITCODE -ne 0) { throw ('Download failed: ' + $url) }");
@@ -4087,6 +4100,7 @@ namespace GarudaLauncher
                 sb.AppendLine("  Get-RuntimeDownload " + PsEscape(def.SourceUrl) + " $archive");
                 if (!string.IsNullOrEmpty(def.ArchivePin))
                 {
+                    sb.AppendLine("  Write-Output '" + InstallStagePrefix + "Verifying'");
                     sb.AppendLine("  $hash = (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash");
                     sb.AppendLine("  if ($hash -ne " + PsEscape(def.ArchivePin) + ") { throw ('Archive SHA-256 mismatch: ' + $hash) }");
                 }
@@ -4105,16 +4119,19 @@ namespace GarudaLauncher
                 }
                 else
                 {
+                    sb.AppendLine("  Write-Output '" + InstallStagePrefix + "Extracting'");
                     sb.AppendLine("  $entry = $zip.Entries | Where-Object { $_.FullName -eq " + PsEscape(m.ArchiveEntry) + " } | Select-Object -First 1");
                     sb.AppendLine("  if (-not $entry) { throw ('Missing archive member: ' + " + PsEscape(m.ArchiveEntry) + ") }");
                     sb.AppendLine("  [IO.Compression.ZipFileExtensions]::ExtractToFile($entry, $from)");
                 }
+                sb.AppendLine("  Write-Output '" + InstallStagePrefix + "Verifying'");
                 sb.AppendLine("  $hash = (Get-FileHash -LiteralPath $from -Algorithm SHA256).Hash");
                 sb.AppendLine("  if (@(" + string.Join(", ", m.KnownSha256s.Select(PsEscape)) + ") -notcontains $hash) { throw ('SHA-256 mismatch for ' + " + PsEscape(m.RelPath) + " + ': ' + $hash) }");
                 sb.AppendLine("  $changes.Add([pscustomobject]@{ From = $from; To = (Join-Path $dest " + PsEscape(m.RelPath) + "); Backup = $null; Installed = $false })");
             }
             // Keep the installed package intact until every download has passed verification.
             sb.AppendLine("  if ($zip) { $zip.Dispose(); $zip = $null }");
+            sb.AppendLine("  Write-Output '" + InstallStagePrefix + "Installing'");
             sb.AppendLine("  $lockFile = [IO.File]::Open((Join-Path $dest '.garuda-runtime-lock'), 'OpenOrCreate', 'ReadWrite', 'None')");
             sb.AppendLine("  foreach ($change in $changes) {");
             sb.AppendLine("    New-Item -ItemType Directory -Force -Path (Split-Path $change.To) | Out-Null");
@@ -4144,7 +4161,17 @@ namespace GarudaLauncher
             sb.AppendLine("  Remove-Item -LiteralPath $stagingDir -Recurse -Force -ErrorAction SilentlyContinue");
             sb.AppendLine("}");
             sb.AppendLine("Write-Output ('Installed ' + " + PsEscape(pkg.Title) + ")");
-            return RunPsScript(sb.ToString(), log);
+            return RunPsScript(sb.ToString(), delegate(string line)
+            {
+                if (line.StartsWith(InstallStagePrefix, StringComparison.Ordinal))
+                {
+                    RuntimeInstallStage stage;
+                    if (progress != null && Enum.TryParse(line.Substring(InstallStagePrefix.Length), out stage))
+                        progress(stage);
+                    return;
+                }
+                if (log != null) log(line);
+            });
         }
 
         /// <summary>

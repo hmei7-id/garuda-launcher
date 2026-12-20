@@ -2,6 +2,18 @@
 
 Semua perubahan penting Garuda Launcher dan engine garuda.exe dicatat di sini.
 
+## [0.0.6] - 2026-12-20
+
+- Runtime installation shows an animated progress bar for the active package, its current phase, and a completion count for Install All. Failed packages show a Retry button and retain details in Console.
+- Launcher updates show progress on Home and in Tools & Saves. The download shows its percentage when the package size is known, then shows verification and installation while the window stays responsive.
+- Home shows the launcher version and the installed engine's version separately. The executable reports the release version in Windows properties, and launcher branding reads hmei7.id.
+- The full Windows ZIP is the sole package for fresh installs and automatic updates.
+
+- Instalasi runtime menampilkan progress bar pada paket aktif, tahap pemasangan, dan jumlah paket yang sudah diproses saat memasang sekaligus. Paket yang gagal menampilkan tombol Coba lagi dan detail di Konsol.
+- Update launcher menampilkan progres di Beranda dan Backup & Alat. Persentase unduhan ditampilkan saat ukuran paket diketahui, lalu launcher menampilkan tahap verifikasi dan pemasangan.
+- Beranda membedakan versi launcher dari versi engine yang dipakai. Properti EXE di Windows menampilkan versi rilis dan merek launcher memakai hmei7.id.
+- ZIP Windows lengkap dipakai untuk instalasi baru dan update otomatis.
+
 ## [0.0.5] - 2026-12-20
 
 - Fix automatic updates from older launchers that still have the banner or logo open.

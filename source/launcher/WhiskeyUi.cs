@@ -14,14 +14,14 @@ using System.Windows.Threading;
 
 // Launcher UI ported from Whiskey v0.7.0 (thelucyyferr/whiskey, Tauri launcher): its "Aged Barrel" / "Parchment"
 // palettes, splash with hardware scan, Play dashboard (stat tiles, quick launch segments, memory & session guards,
-// background RAM trim) and Appearance page. GARUDA's name, LAM DEV badge, logo and every launcher feature stay.
+// background RAM trim) and Appearance page.
 
 namespace GarudaLauncher
 {
     /// <summary>Launcher colour palettes. "barrel" = Whiskey's dark "Aged Barrel" (warm charcoal + amber, default),
     /// "parchment" = Whiskey's light theme, "classic" = GARUDA's original navy + neon. Every colour the UI takes from
     /// Theme passes through Map, so the original hex values stay the one source; the brand marks (logo frame,
-    /// LAM DEV badge) use Theme.Raw* and never change.</summary>
+    /// publisher badge) use Theme.Raw* and never change.</summary>
     internal static class ThemePalette
     {
         public static string Current = "garuda";
@@ -224,7 +224,7 @@ namespace GarudaLauncher
             {
                 Background = Theme.BrandGrad(), CornerRadius = new CornerRadius(4), Padding = new Thickness(6, 1, 7, 1),
                 VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 4, 0, 0),
-                Child = new TextBlock { Text = "LAM DEV", Foreground = Brushes.White, FontSize = 10.5, FontWeight = FontWeights.ExtraBold }
+                Child = new TextBlock { Text = Program.Publisher, Foreground = Brushes.White, FontSize = 10.5, FontWeight = FontWeights.ExtraBold }
             });
             sp.Children.Add(brand);
 
@@ -847,6 +847,11 @@ namespace GarudaLauncher
 
         private void RestartLauncher()
         {
+            if (_updateState == "installing")
+            {
+                SetStatus(T("upd_installing"), Theme.AccentCyan);
+                return;
+            }
             if (IsProcessRunning())
             {
                 SetStatus(T("pal_restart_busy"), Theme.AccentAmber);
@@ -865,25 +870,24 @@ namespace GarudaLauncher
             Close();
         }
 
-        private string _engineEyebrow;
-
-        /// <summary>"GARUDA ENGINE 2.3.0  ·  LAM DEV" from the engine's version resource (read once).</summary>
         private string EngineEyebrow()
         {
-            if (_engineEyebrow != null) return _engineEyebrow;
-            string ver = "";
+            string engineVersion = "";
             try
             {
                 if (!string.IsNullOrEmpty(_cfg.RunnerPath) && File.Exists(_cfg.RunnerPath))
                 {
                     var vi = FileVersionInfo.GetVersionInfo(_cfg.RunnerPath);
-                    if (AmerBackend.IsGarudaProduct(vi.ProductName))
-                        ver = (vi.ProductVersion ?? "").Replace("-garuda", "").Trim();
+                    engineVersion = (vi.ProductVersion ?? "").Trim();
+                    if (engineVersion.Length == 0 || engineVersion == "0.0.0.0")
+                        engineVersion = (vi.FileVersion ?? "").Trim();
                 }
             }
             catch { }
-            _engineEyebrow = ("GARUDA ENGINE" + (ver.Length > 0 ? " " + ver : "") + "  ·  LAM DEV").ToUpperInvariant();
-            return _engineEyebrow;
+            string launcher = "Launcher v" + Updater.Version;
+            if (engineVersion.Length == 0 || engineVersion == "0.0.0.0")
+                return launcher + "  ·  " + Program.Publisher;
+            return launcher + "  ·  Engine " + engineVersion + "  ·  " + Program.Publisher;
         }
 
         private void OpenLogsFolder()

@@ -23,6 +23,9 @@ namespace GarudaLauncher
 {
     public static class Program
     {
+        internal const string Publisher = "hmei7.id";
+        internal const string LauncherName = "Garuda Launcher";
+
         [STAThread]
         public static int Main(string[] args)
         {
@@ -182,12 +185,12 @@ namespace GarudaLauncher
                     + " WRITABLE=" + Updater.CanWriteInstall() + " ROLLBACK=" + Updater.RollbackVersion + " SKIP=" + Updater.SkippedVersion);
                 if (u == null) { Console.WriteLine("UPDATE_ERROR=" + uerr); return 1; }
                 Console.WriteLine("UPDATE_LATEST=" + u.Version + " NEWER=" + Updater.IsNewer(u) + " ZIP=" + u.ZipName + " SUMS=" + (u.SumsUrl.Length > 0)
-                    + " SIG=" + (u.SigUrl.Length > 0) + " SMALL_ZIP=" + u.SmallZipName + " MANIFEST=" + (u.ManifestUrl.Length > 0));
+                    + " SIG=" + (u.SigUrl.Length > 0) + " MANIFEST=" + (u.ManifestUrl.Length > 0));
                 if (doUpdateApply && Updater.IsNewer(u))
                 {
                     string zip = Updater.Download(u, null, out uerr);
                     if (zip == null) { Console.WriteLine("UPDATE_ERROR=" + uerr); return 1; }
-                    Console.WriteLine("UPDATE_DOWNLOADED=" + zip + " SMALL=" + u.Small + " ENGINE_CHANGED=" + u.EngineChanged
+                    Console.WriteLine("UPDATE_DOWNLOADED=" + zip + " ENGINE_CHANGED=" + u.EngineChanged
                         + " CHANGED_FILES=" + u.ChangedFiles + " BYTES=" + u.DownloadBytes);
                     string fail = Updater.Install(zip, u.Version);
                     Console.WriteLine(fail == null ? "UPDATE_INSTALLED=" + u.Version : "UPDATE_ERROR=" + fail);
@@ -257,7 +260,7 @@ namespace GarudaLauncher
                         else rtOk++;
                     }
 
-                    Console.WriteLine("App         : Garuda Launcher (WPF Modern Tabbed UI)");
+                    Console.WriteLine("App         : " + LauncherName + " v" + Updater.Version + " (" + Publisher + ")");
                     Console.WriteLine("Language    : " + cfg.Language);
                     Console.WriteLine("Repo        : " + Paths.RepoRoot);
                     Console.WriteLine("GameDir     : " + cfg.GameDir + " (exists=" + File.Exists(System.IO.Path.Combine(cfg.GameDir, "game_scarlett_master.exe")) + ")");
@@ -407,7 +410,7 @@ namespace GarudaLauncher
             return g;
         }
 
-        /// <summary>GARUDA's own rose gradient, always (LAM DEV badge).</summary>
+        /// <summary>GARUDA's own rose gradient for the publisher badge.</summary>
         public static LinearGradientBrush BrandGrad()
         {
             var g = new LinearGradientBrush(RawC("#FFE11D48"), RawC("#FFF43F5E"), new Point(0, 0), new Point(1, 1));
@@ -675,6 +678,37 @@ namespace GarudaLauncher
     </Setter>
   </Style>
 
+  <Style x:Key='OperationProgress' TargetType='ProgressBar'>
+    <Setter Property='Template'>
+      <Setter.Value>
+        <ControlTemplate TargetType='ProgressBar'>
+          <Grid ClipToBounds='True'>
+            <Border x:Name='PART_Track' CornerRadius='4' Background='{TemplateBinding Background}'/>
+            <Border x:Name='PART_Indicator' HorizontalAlignment='Left' CornerRadius='4' Background='{TemplateBinding Foreground}'/>
+            <Border x:Name='Pulse' CornerRadius='4' Visibility='Collapsed' Background='{TemplateBinding Foreground}'/>
+          </Grid>
+          <ControlTemplate.Triggers>
+            <Trigger Property='IsIndeterminate' Value='True'>
+              <Setter TargetName='PART_Indicator' Property='Visibility' Value='Collapsed'/>
+              <Setter TargetName='Pulse' Property='Visibility' Value='Visible'/>
+              <Trigger.EnterActions>
+                <BeginStoryboard Name='PulseAnimation'>
+                  <Storyboard>
+                    <DoubleAnimation Storyboard.TargetName='Pulse' Storyboard.TargetProperty='Opacity'
+                                     From='0.22' To='0.85' Duration='0:0:0.75' AutoReverse='True' RepeatBehavior='Forever'/>
+                  </Storyboard>
+                </BeginStoryboard>
+              </Trigger.EnterActions>
+              <Trigger.ExitActions>
+                <RemoveStoryboard BeginStoryboardName='PulseAnimation'/>
+              </Trigger.ExitActions>
+            </Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
   <Style TargetType='ScrollBar'>
     <Setter Property='Width' Value='8'/>
     <Setter Property='Background' Value='Transparent'/>
@@ -810,6 +844,10 @@ namespace GarudaLauncher
         private bool _runtimesChecked = false;
         private bool _runtimeBusy = false;
         private string _runtimeBusyId = "";
+        private int _runtimeInstallTotal;
+        private readonly Dictionary<string, bool> _runtimeInstallResults = new Dictionary<string, bool>();
+        private RuntimeInstallStage _runtimeInstallStage;
+        private TextBlock _runtimePhaseText;
 
         // Active process & Console state
         private Process _activeProcess = null;
@@ -915,7 +953,7 @@ namespace GarudaLauncher
             _effectiveUiMode = GamepadBridge.ResolveEffectiveUiMode(_cfg, _lastPad);
             _effectiveGlyphStyle = GamepadBridge.ResolveEffectiveGlyphStyle(_cfg, _padLayout, _lastPad);
 
-            Title = "Garuda Launcher";
+            Title = Program.LauncherName + " v" + Updater.Version + " | " + Program.Publisher;
             var work = SystemParameters.WorkArea;
             Width = Math.Min(1320, Math.Max(980, work.Width * 0.90));
             Height = Math.Min(840, Math.Max(620, work.Height * 0.90));
@@ -1018,6 +1056,16 @@ namespace GarudaLauncher
                 }
             }
             return IntPtr.Zero;
+        }
+
+        protected override void OnClosing(System.ComponentModel.CancelEventArgs e)
+        {
+            if (_updateState == "installing")
+            {
+                e.Cancel = true;
+                SetStatus(T("upd_installing"), Theme.AccentCyan);
+            }
+            base.OnClosing(e);
         }
 
         private void OnWindowClosed(object sender, EventArgs e)
@@ -1128,6 +1176,7 @@ namespace GarudaLauncher
                     : TF("st_bar_running", dur);
             }
             if (_runtimeBusy) return T("st_bar_installing");
+            if (_updateState == "installing") return T("upd_installing");
             if (_lastRunFailed) return T("st_bar_failed");
 
             bool gameOk = File.Exists(System.IO.Path.Combine(_cfg.GameDir ?? "", "game_scarlett_master.exe"));
@@ -1164,7 +1213,7 @@ namespace GarudaLauncher
             {
                 bool isShaders = running && _activeKind == "shaders";
                 _bottomShadersBtn.Content = UiIcons.Content(isShaders ? ("■  " + T("btn_cancel")) : ("◈  " + T("btn_prepare_shaders")));
-                _bottomShadersBtn.IsEnabled = (!_runtimeBusy && (!running || isShaders));
+                _bottomShadersBtn.IsEnabled = (!_runtimeBusy && _updateState != "installing" && (!running || isShaders));
             }
             if (_bottomPlayBtn != null)
             {
@@ -1179,7 +1228,7 @@ namespace GarudaLauncher
                     _bottomPlayBtn.Content = UiIcons.Content(ActionLbl("Y", "▶  " + T("btn_play")));
                     _bottomPlayBtn.Background = Theme.PlayGrad();
                 }
-                _bottomPlayBtn.IsEnabled = !_runtimeBusy;
+                _bottomPlayBtn.IsEnabled = !_runtimeBusy && _updateState != "installing";
             }
         }
 
@@ -1419,7 +1468,7 @@ namespace GarudaLauncher
             };
             titleBar.Children.Add(new TextBlock
             {
-                Text = AmerBackend.GameTitle + "  \u00B7  " + T("app_sub"), Foreground = Theme.TextMuted, FontSize = 11,
+                Text = Program.LauncherName + " v" + Updater.Version + "  \u00B7  " + Program.Publisher, Foreground = Theme.TextMuted, FontSize = 11,
                 VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(226, 0, 0, 0),
                 TextTrimming = TextTrimming.CharacterEllipsis, IsHitTestVisible = false
             });
@@ -1468,7 +1517,7 @@ namespace GarudaLauncher
             {
                 Background = Theme.BrandGrad(), CornerRadius = new CornerRadius(4), Padding = new Thickness(6, 1, 7, 1),
                 HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(1, 5, 0, 0),
-                Child = new TextBlock { Text = "LAM DEV", Foreground = Brushes.White, FontSize = 10.5, FontWeight = FontWeights.ExtraBold }
+                Child = new TextBlock { Text = Program.Publisher, Foreground = Brushes.White, FontSize = 10.5, FontWeight = FontWeights.ExtraBold }
             });
             brandRow.Children.Add(wm);
             hdr.Children.Add(brandRow);
@@ -1947,6 +1996,7 @@ namespace GarudaLauncher
 
             string prevKey = (_navIndex >= 0 && _navIndex < _navTargets.Count) ? _navTargets[_navIndex].Key : _savedNavKey;
             bool sameTab = (id == _activeTab);
+            double runtimeScroll = sameTab && id == "runtimes" && _activeScroll != null ? _activeScroll.VerticalOffset : 0;
 
             ClearNavFocusVisual();
             _listeningItem = null;
@@ -1967,6 +2017,11 @@ namespace GarudaLauncher
             _consoleCountWarn = null;
             _consoleCountError = null;
             _dashUi = null;
+            _runtimePhaseText = null;
+            _updateProgressPanel = null;
+            _updateLine = null;
+            _updateProgressBar = null;
+            _homeUpdateButton = null;
 
             RebuildNav();
             UIElement page;
@@ -1992,6 +2047,7 @@ namespace GarudaLauncher
             };
             _activeScroll = sc;
             _pageHost.Content = sc;
+            if (runtimeScroll > 0) sc.ScrollToVerticalOffset(runtimeScroll);
             // Every symbol mark still in the page (card titles, banners, rows) is drawn as a Fluent icon, never as emoji.
             UiIcons.ApplyTree(page);
 
@@ -2249,7 +2305,7 @@ namespace GarudaLauncher
                 StopActiveProcess();
                 return;
             }
-            if (_runtimeBusy)
+            if (_runtimeBusy || _updateState == "installing")
             {
                 SetStatus(T("rt_busy_warn"), Theme.AccentAmber);
                 return;
@@ -2323,7 +2379,7 @@ namespace GarudaLauncher
 
         private void StartPrepareShaders()
         {
-            if (IsProcessRunning() || _runtimeBusy)
+            if (IsProcessRunning() || _runtimeBusy || _updateState == "installing")
             {
                 SetStatus(T("rt_busy_warn"), Theme.AccentAmber);
                 return;
@@ -2482,10 +2538,12 @@ namespace GarudaLauncher
                 bUpd = MakeGhostBtn("↻  " + (_updateState == "checking" ? T("upd_checking") : T("upd_btn_check")), 42, updAct);
             }
             bUpd.Margin = new Thickness(0, 0, 8, 6);
+            _homeUpdateButton = bUpd;
             btnRow.Children.Add(bUpd);
             RegisterNavButton("home:update", bUpd, updAct);
 
             hero.Children.Add(btnRow);
+            hero.Children.Add(BuildUpdateProgress(false));
             wrap.Children.Add(MakeCard(hero));
 
             // Whiskey dashboard: stat tiles, then Quick Launch Options | Memory & Session Guards
@@ -4332,6 +4390,31 @@ namespace GarudaLauncher
         }
 
         // ======================= TAB 4: RUNTIMES (7 GARUDA PACKAGES) =======================
+        private string RuntimeInstallPhaseText()
+        {
+            switch (_runtimeInstallStage)
+            {
+                case RuntimeInstallStage.Downloading: return T("rt_phase_downloading");
+                case RuntimeInstallStage.Extracting: return T("rt_phase_extracting");
+                case RuntimeInstallStage.Verifying: return T("rt_phase_verifying");
+                case RuntimeInstallStage.Installing: return T("rt_badge_busy");
+                default: return T("rt_phase_preparing");
+            }
+        }
+
+        private ProgressBar MakeOperationProgressBar(Brush accent)
+        {
+            return new ProgressBar
+            {
+                Height = 7,
+                Margin = new Thickness(0, 5, 0, 0),
+                Foreground = accent,
+                Background = Theme.Raw(ThemePalette.IsLight ? "#22000000" : "#33FFFFFF"),
+                BorderThickness = new Thickness(0),
+                Style = TryFindResource("OperationProgress") as Style
+            };
+        }
+
         private UIElement BuildRuntimesPage()
         {
             if (!_runtimesChecked)
@@ -4373,10 +4456,12 @@ namespace GarudaLauncher
             var sumActs = new WrapPanel { Margin = new Thickness(0, 4, 0, 0) };
             Action recheckAct = delegate
             {
+                if (_runtimeBusy) return;
                 RefreshRuntimesReadOnly(true);
                 SetStatus(TF("rt_pill_fmt", GetVerifiedRuntimeCount(), _runtimes.Count), GetMissingRuntimeCount() == 0 ? Theme.AccentGreen : Theme.AccentAmber);
             };
             var bRecheck = MakeGhostBtn("↻  " + T("rt_recheck"), 32, recheckAct);
+            bRecheck.IsEnabled = !_runtimeBusy;
             bRecheck.Margin = new Thickness(0, 0, 8, 6);
             RegisterNavButton("rt:recheck", bRecheck, recheckAct);
             sumActs.Children.Add(bRecheck);
@@ -4419,13 +4504,37 @@ namespace GarudaLauncher
                 sumActs.Children.Add(okBadge);
             }
             sumCard.Children.Add(sumActs);
+            if (_runtimeInstallTotal > 0)
+            {
+                int completed = _runtimeInstallResults.Count;
+                int failed = _runtimeInstallResults.Count(result => !result.Value);
+                string summary = _runtimeBusy ? TF("rt_progress_count", completed, _runtimeInstallTotal)
+                    : failed == 0 ? TF("rt_result_success", completed) : TF("rt_result_failed", completed - failed, failed);
+                var color = _runtimeBusy ? Theme.AccentCyan : failed == 0 ? Theme.AccentGreen : Theme.AccentRed;
+                sumCard.Children.Add(new TextBlock
+                {
+                    Text = summary, Foreground = _runtimeBusy ? Theme.TextPri : color, Margin = new Thickness(0, 6, 0, 0), TextWrapping = TextWrapping.Wrap
+                });
+                if (_runtimeInstallTotal > 1)
+                {
+                    var batchProgress = MakeOperationProgressBar(color);
+                    batchProgress.Maximum = _runtimeInstallTotal;
+                    batchProgress.Value = completed;
+                    System.Windows.Automation.AutomationProperties.SetName(batchProgress, summary);
+                    sumCard.Children.Add(batchProgress);
+                }
+            }
             wrap.Children.Add(MakeCard(sumCard));
 
             // 7 Package Cards
             for (int i = 0; i < _runtimes.Count; i++)
             {
                 var pkg = _runtimes[i];
-                bool isPkgBusy = (_runtimeBusy && (_runtimeBusyId == pkg.Id || (_runtimeBusyId == "__all__" && pkg.State == RuntimeState.Missing)));
+                bool isPkgBusy = _runtimeBusy && _runtimeBusyId == pkg.Id;
+                bool installResult;
+                bool attempted = _runtimeInstallResults.TryGetValue(pkg.Id, out installResult);
+                bool installFailed = attempted && !installResult;
+                bool verified = pkg.State == RuntimeState.Verified || (_runtimeBusy && attempted && installResult);
 
                 var row = new Grid();
                 row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -4452,7 +4561,13 @@ namespace GarudaLauncher
                     badgeFg = Theme.AccentPink;
                     badgeBg = "#26F43F5E";
                 }
-                else if (pkg.State == RuntimeState.Verified)
+                else if (installFailed)
+                {
+                    badgeTxt = T("rt_badge_failed");
+                    badgeFg = Theme.AccentRed;
+                    badgeBg = "#22EF4444";
+                }
+                else if (verified)
                 {
                     badgeTxt = "✓  " + T("rt_badge_verified");
                     badgeFg = Theme.AccentGreen;
@@ -4481,22 +4596,35 @@ namespace GarudaLauncher
                     Foreground = Theme.TextSec, FontSize = 11.4, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 4)
                 });
 
-                string pathLine = (pkg.State == RuntimeState.Missing && pkg.MissingFiles.Count > 0)
+                string pathLine = (!verified && pkg.State == RuntimeState.Missing && pkg.MissingFiles.Count > 0)
                     ? TF("rt_missing_prefix", string.Join(", ", pkg.MissingFiles.ToArray())) + "   •   " + pkg.ResolvedDir
                     : TF("rt_present_note", pkg.ResolvedDir);
                 info.Children.Add(new TextBlock
                 {
                     Text = pathLine,
-                    Foreground = (pkg.State == RuntimeState.Missing) ? Theme.AccentAmber : Theme.TextMuted,
+                    Foreground = (!verified && pkg.State == RuntimeState.Missing) ? Theme.AccentAmber : Theme.TextMuted,
                     FontSize = 10.6, FontFamily = new FontFamily("Consolas"), TextWrapping = TextWrapping.Wrap
                 });
+                if (isPkgBusy)
+                {
+                    _runtimePhaseText = new TextBlock
+                    {
+                        Text = RuntimeInstallPhaseText(), Foreground = Theme.TextPri,
+                        Margin = new Thickness(0, 8, 0, 0), FontSize = 11.4
+                    };
+                    info.Children.Add(_runtimePhaseText);
+                    var packageProgress = MakeOperationProgressBar(Theme.AccentCyan);
+                    packageProgress.IsIndeterminate = true;
+                    System.Windows.Automation.AutomationProperties.SetName(packageProgress, pkg.Title);
+                    info.Children.Add(packageProgress);
+                }
                 row.Children.Add(info);
 
                 var btns = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-                if (pkg.State == RuntimeState.Missing)
+                if ((!verified && pkg.State == RuntimeState.Missing) || installFailed)
                 {
                     Action instOne = delegate { StartRuntimeInstall(new List<RuntimePackageStatus> { pkg }); };
-                    var bInst = MakeAccentBtn("⬇  " + T("rt_btn_install"), Theme.BlueGrad(), "#FF38BDF8", 30, instOne);
+                    var bInst = MakeAccentBtn("⬇  " + T(installFailed ? "rt_btn_retry" : "rt_btn_install"), Theme.BlueGrad(), "#FF38BDF8", 30, instOne);
                     bInst.IsEnabled = (!_runtimeBusy && !IsProcessRunning());
                     bInst.Margin = new Thickness(0, 0, 6, 0);
                     RegisterNavButton("rt:inst:" + pkg.Id, bInst, instOne);
@@ -4543,42 +4671,65 @@ namespace GarudaLauncher
         private void StartRuntimeInstall(List<RuntimePackageStatus> packages)
         {
             if (packages == null || packages.Count == 0) return;
-            if (_runtimeBusy || IsProcessRunning())
+            if (_runtimeBusy || IsProcessRunning() || _updateState == "installing")
             {
                 SetStatus(T("rt_busy_warn"), Theme.AccentAmber);
                 return;
             }
             _runtimeBusy = true;
-            _runtimeBusyId = (packages.Count == 1) ? packages[0].Id : "__all__";
+            _runtimeBusyId = packages[0].Id;
+            _runtimeInstallStage = RuntimeInstallStage.Preparing;
+            _runtimeInstallTotal = packages.Count;
+            _runtimeInstallResults.Clear();
             UpdateBottomActionBar();
             if (_activeTab == "runtimes") SwitchTab("runtimes");
 
             var bg = new Thread(delegate()
             {
-                int failed = 0;
                 for (int i = 0; i < packages.Count; i++)
                 {
                     var pkg = packages[i];
+                    var next = i + 1 < packages.Count ? packages[i + 1] : null;
+                    bool installed;
+                    try
+                    {
+                        installed = RuntimeManager.InstallPackage(pkg, _cfg, delegate(string msg)
+                        {
+                            AppendConsoleLog("sys", msg);
+                        }, delegate(RuntimeInstallStage stage)
+                        {
+                            Dispatcher.BeginInvoke(new Action(delegate
+                            {
+                                if (!_runtimeBusy || _runtimeBusyId != pkg.Id) return;
+                                _runtimeInstallStage = stage;
+                                if (_runtimePhaseText != null) _runtimePhaseText.Text = RuntimeInstallPhaseText();
+                            }));
+                        });
+                    }
+                    catch (Exception ex)
+                    {
+                        AppendConsoleLog("stderr", pkg.Title + ": " + ex.Message);
+                        installed = false;
+                    }
                     Dispatcher.BeginInvoke(new Action(delegate
                     {
-                        _runtimeBusyId = pkg.Id;
-                        if (_activeTab == "runtimes") SwitchTab("runtimes");
+                        _runtimeInstallResults[pkg.Id] = installed;
+                        if (next != null)
+                        {
+                            _runtimeBusyId = next.Id;
+                            _runtimeInstallStage = RuntimeInstallStage.Preparing;
+                            if (_activeTab == "runtimes") SwitchTab("runtimes");
+                            return;
+                        }
+
+                        _runtimeBusy = false;
+                        _runtimeBusyId = "";
+                        RefreshRuntimesReadOnly(_activeTab == "runtimes");
+                        int failed = _runtimeInstallResults.Count(result => !result.Value);
+                        SetStatus(failed == 0 ? T("rt_install_done") : TF("rt_install_failed", failed),
+                            failed == 0 ? Theme.AccentGreen : Theme.AccentRed);
                     }));
-                    bool installed = RuntimeManager.InstallPackage(pkg, _cfg, delegate(string msg)
-                    {
-                        AppendConsoleLog("sys", msg);
-                    });
-                    if (!installed) failed++;
                 }
-                Dispatcher.BeginInvoke(new Action(delegate
-                {
-                    _runtimeBusy = false;
-                    _runtimeBusyId = "";
-                    RefreshRuntimesReadOnly(_activeTab == "runtimes");
-                    UpdateBottomActionBar();
-                    SetStatus(failed == 0 ? T("rt_install_done") : TF("rt_install_failed", failed),
-                        failed == 0 ? Theme.AccentGreen : Theme.AccentAmber);
-                }));
             });
             bg.IsBackground = true;
             bg.Start();
@@ -4586,7 +4737,7 @@ namespace GarudaLauncher
 
         private void ImportRuntimePackage(RuntimePackageStatus pkg)
         {
-            if (_runtimeBusy) return;
+            if (_runtimeBusy || _updateState == "installing") return;
             using (var dlg = new System.Windows.Forms.OpenFileDialog())
             {
                 dlg.Multiselect = true;
