@@ -106,7 +106,7 @@ garuda_release/
 
 ## Cara pasang (pemain)
 
-1. Unduh **`Garuda-Launcher-0.0.2-win64.zip`** dari halaman Releases (isinya folder `release/Garuda-Launcher`) dan ekstrak ke SSD, misalnya `D:\Garuda-Launcher`.
+1. Unduh **`Garuda-Launcher-0.0.3-win64.zip`** dari halaman Releases dan ekstrak ke SSD, misalnya `D:\Garuda-Launcher`.
    Hindari `C:\Program Files` (folder itu tidak bisa ditulisi tanpa admin).
 2. Pastikan game Anda (folder yang berisi `game_scarlett_master.exe`) sudah ada di PC.
 3. Jalankan **`Garuda-Launcher.exe`**.
@@ -158,6 +158,7 @@ setting per hardware. Bisa dipakai dari antarmuka atau dari command line.
 | Build CPU | CPU tidak punya AVX-VNNI tapi memakai build Alder Lake (crash) atau sebaliknya | Menukar `garuda.exe` dengan build yang cocok dari folder `cpu\` |
 | Remapper / Overlay | DS4Windows/Steam Input/overlay yang bisa crash dengan FG | Info |
 | Ray Reconstruction | RR aktif di kartu kelas menengah (terukur −18% FPS di RTX 3060) | Peringatan + rekomendasi mati |
+| Ukuran chunk geometri | Override 4 MiB pada RTX 3060 8 GB | Peringatan dan petunjuk untuk kembali ke ukuran otomatis |
 
 - Perbaikan yang butuh admin dikumpulkan ke **satu** jendela UAC. Jika ditolak, launcher tidak bertanya lagi hari itu.
 - Toggle **Perbaiki otomatis saat launcher dibuka** bisa dimatikan di tab ini.
@@ -412,6 +413,10 @@ Laporan bug: lampirkan hasil `Garuda-Launcher.exe --autotune` dan log dari tab *
 
 Riwayat lengkap ada di [CHANGELOG.md](CHANGELOG.md).
 
+### 0.0.3 · pemeriksaan ukuran chunk geometri
+
+- Auto Setting memberi peringatan jika profil RTX 3060 8 GB memaksa chunk 4 MiB. Engine 2.4.6 memilih 2 MiB secara otomatis selama pengujian.
+
 ### 0.0.2: gambar bersih saat kamera berpindah shot
 
 - Engine 2.4.6: upscaler dan Frame Generation (termasuk XeSS FG) mulai dari awal saat kamera cutscene berpindah shot
@@ -420,7 +425,7 @@ Riwayat lengkap ada di [CHANGELOG.md](CHANGELOG.md).
 ### 0.0.1: rilis pertama di repo baru
 
 - Penomoran versi dimulai lagi dari 0.0.1; isinya mencakup semua fitur 2026.12.19 sampai 2026.12.19.10.
-- **Pengguna launcher 2026.12.19.x:** unduh `Garuda-Launcher-0.0.2-win64.zip` sekali secara manual dan ekstrak di atas
+- **Pengguna launcher 2026.12.19.x:** unduh `Garuda-Launcher-0.0.3-win64.zip` sekali secara manual dan ekstrak di atas
   folder lama (save, cache shader, dan setting tetap). Update berikutnya terpasang otomatis lagi.
 - Nama produk kini **Garuda | hmei7.id** (judul jendela, info `garuda.exe`, banner dan kredit Garuda Mod).
 - Engine 2.4.5 (basis VODKA v0.8.0): keluar ke desktop dari F10, hujan terlihat jelas, terjemahan tanpa restart,

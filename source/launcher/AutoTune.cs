@@ -711,6 +711,19 @@ namespace GarudaLauncher
             else if (cfg != null && nvidia && (cfg.DlssRr || cfg.Ps5Pro))
                 list.Add(Make("rr", lang, AmerBackend.RrRuntimeInstalled() ? TuneStatus.Ok : TuneStatus.Info,
                     S(lang, AmerBackend.RrRuntimeInstalled() ? "at_rr_ok" : "at_rr_missing")));
+
+            if (nvidia && f.VramMb == 8192 && Regex.IsMatch(f.GpuName, @"\bRTX\s+3060\b(?!\s+Ti\b)", RegexOptions.IgnoreCase)
+                && AmerBackend.IsGarudaBuild(runner) && AmerBackend.HasXess(runner))
+            {
+                string chunk = CoreServices.ParseExtraOverrides(cfg.ExtraOverrides)
+                    .LastOrDefault(kv => string.Equals(kv.Key, "LARP_GEOMETRY_CHUNK_MB", StringComparison.OrdinalIgnoreCase)).Value;
+                if (chunk == "4")
+                    list.Add(Make("geometry_chunk", lang, TuneStatus.Warn, S(lang, "at_geometry_chunk_4")));
+                else if (chunk == "1" || chunk == "2")
+                    list.Add(Make("geometry_chunk", lang, TuneStatus.Info, F(lang, "at_geometry_chunk_custom", chunk)));
+                else
+                    list.Add(Make("geometry_chunk", lang, TuneStatus.Info, S(lang, "at_geometry_chunk_auto")));
+            }
             return list;
         }
 

@@ -42,7 +42,7 @@ namespace GarudaLauncher
     public static class Updater
     {
         /// <summary>This build's version; the release tag is "v" + this.</summary>
-        public const string Version = "0.0.2";
+        public const string Version = "0.0.3";
         public const string DefaultRepo = "hmei7-id/garuda-launcher";
         const string ZipSuffix = "-win64.zip";
         const string SmallSuffix = "-launcher.zip";

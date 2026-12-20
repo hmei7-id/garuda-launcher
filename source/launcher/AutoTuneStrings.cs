@@ -125,6 +125,14 @@ namespace GarudaLauncher
             Add("at_rr_ok", "nvngx_dlssd.dll terpasang.", "nvngx_dlssd.dll is installed.");
             Add("at_rr_missing", "nvngx_dlssd.dll belum ada: Ray Reconstruction dilewati (pasang dari halaman Runtimes).", "nvngx_dlssd.dll is missing: Ray Reconstruction is skipped (install it from the Runtimes page).");
 
+            Add("at_chk_geometry_chunk", "Ukuran chunk geometri", "Geometry chunk size");
+            Add("at_geometry_chunk_auto", "Otomatis. Garuda 2.4.6 memilih 2 MiB saat diuji pada RTX 3060 8 GB.",
+                "Automatic. Garuda 2.4.6 selected 2 MiB on the RTX 3060 8 GB test system.");
+            Add("at_geometry_chunk_custom", "Override aktif: {0} MiB. Hapus LARP_GEOMETRY_CHUNK_MB di Pengaturan > Lanjutan untuk kembali ke otomatis.",
+                "Override active: {0} MiB. Remove LARP_GEOMETRY_CHUNK_MB in Settings > Advanced to restore automatic sizing.");
+            Add("at_geometry_chunk_4", "Uji 4 MiB pada RTX 3060 8 GB menunjukkan P99 lebih tinggi, dengan waktu tunggu antrean copy hampir sama. Hapus LARP_GEOMETRY_CHUNK_MB di Pengaturan > Lanjutan untuk kembali ke otomatis.",
+                "On the RTX 3060 8 GB, testing 4 MiB showed a higher P99 frame time with similar copy queue waits. Remove LARP_GEOMETRY_CHUNK_MB in Settings > Advanced to restore automatic sizing.");
+
             Add("at_rec_hdr", "Rekomendasi Setting untuk PC Ini", "Recommended Settings for This PC");
             Add("at_rec_sub", "Dipilih dari GPU, VRAM, layar dan RAM. Resolusi internal tidak pernah di bawah 720p dan kepadatan dunia tidak dikurangi (tidak ada potongan visual).",
                 "Picked from the GPU, VRAM, display and RAM. Internal resolution never goes below 720p and world density is not reduced (no visual cuts).");

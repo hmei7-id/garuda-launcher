@@ -2,6 +2,12 @@
 
 Semua perubahan penting Garuda Launcher dan engine garuda.exe dicatat di sini.
 
+## [0.0.3] - 2026-12-20
+
+- **Auto Setting** menampilkan status ukuran chunk geometri untuk Garuda pada RTX 3060 8 GB. Override 4 MiB memunculkan peringatan dan petunjuk untuk kembali ke pemilihan otomatis.
+- Pada segmen 1080p DLSS Quality dengan beban draw sebanding, 2 MiB dan 4 MiB menghasilkan 31,35 dan 32,17 FPS dasar. Waktu tunggu antrean copy hampir sama (3,30 dan 3,23 ms per frame). P99 terburuk per blok 5 detik naik dari 48,0 ke 57,5 ms dengan 4 MiB. Adegan pada segmen kedua berbeda, sehingga selisih FPS di sana belum dapat dikaitkan dengan ukuran chunk.
+- Engine 2.4.6 tetap memilih ukuran chunk otomatis. Pengguna v0.0.2 menerima paket update kecil launcher.
+
 ## [0.0.2] - 2026-12-19
 
 ### Gambar bersih saat kamera berpindah shot
