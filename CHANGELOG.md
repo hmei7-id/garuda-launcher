@@ -2,6 +2,14 @@
 
 Semua perubahan penting Garuda Launcher dan engine garuda.exe dicatat di sini.
 
+## [0.0.5] - 2026-12-20
+
+- Fix automatic updates from older launchers that still have the banner or logo open.
+- The release notes explain the full Windows ZIP, the smaller launcher-only ZIP, and how to update from the launcher.
+
+- Memperbaiki update otomatis dari launcher lama yang masih membuka file banner atau logo.
+- Catatan rilis menjelaskan pilihan ZIP Windows lengkap, ZIP khusus launcher, dan cara update dari EXE.
+
 ## [0.0.4] - 2026-12-20
 
 - New GitHub installations open in English with Indonesian game translation off by default. Existing language and subtitle choices are preserved.

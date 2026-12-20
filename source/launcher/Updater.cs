@@ -42,7 +42,7 @@ namespace GarudaLauncher
     public static class Updater
     {
         /// <summary>This build's version; the release tag is "v" + this.</summary>
-        public const string Version = "0.0.4";
+        public const string Version = "0.0.5";
         public const string DefaultRepo = "hmei7-id/garuda-launcher";
         const string ZipSuffix = "-win64.zip";
         const string SmallSuffix = "-launcher.zip";
@@ -493,6 +493,7 @@ namespace GarudaLauncher
                     {
                         string dst = Path.Combine(root, rel);
                         if (File.Exists(dst) && Keep(rel)) continue;
+                        if (SameFile(Path.Combine(stage, rel), dst)) continue;
                         if (!rel.Equals("Garuda-Launcher.exe", StringComparison.OrdinalIgnoreCase)) rb.Save(rel);
                         Directory.CreateDirectory(Path.GetDirectoryName(dst));
                         File.Copy(Path.Combine(stage, rel), dst, true);

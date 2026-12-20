@@ -782,6 +782,10 @@ namespace GarudaLauncher
             {
                 try
                 {
+#if GARUDA_RELEASE
+                    string releaseAssets = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "launcher-assets");
+                    if (File.Exists(Path.Combine(releaseAssets, "garuda-launcher-logo.png"))) return releaseAssets;
+#endif
                     string own = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "assets");
                     if (File.Exists(Path.Combine(own, "garuda-launcher-logo.png"))) return own;
                 }

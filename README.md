@@ -12,7 +12,12 @@ Garuda Launcher runs **garuda.exe**, a GPL-3.0 Windows compatibility engine base
 
 ### Install and play
 
-1. Download **Garuda-Launcher-0.0.4-win64.zip** from [GitHub Releases](https://github.com/hmei7-id/garuda-launcher/releases/latest). Extract it to a writable folder on an SSD, such as **D:\Garuda-Launcher**.
+| Download | Use it for | What is inside |
+|---|---|---|
+| **-win64.zip** | A new installation, or a copy that is missing the engine | Launcher, Windows x64 engine, artwork, optional mods and the Indonesian subtitle pack |
+| **-launcher.zip** | Updating an existing installation with compatible engine files | Launcher, artwork and documentation |
+
+1. For a new installation, download **Garuda-Launcher-0.0.5-win64.zip** from [GitHub Releases](https://github.com/hmei7-id/garuda-launcher/releases/latest). Extract it to a writable folder on an SSD, such as **D:\Garuda-Launcher**.
 2. Start **Garuda-Launcher.exe**. If the game is not found automatically, open **Settings → Game & Paths** and select the folder containing **game_scarlett_master.exe**.
 3. On the first run, **Auto Setting** checks your hardware and applies the recommended profile. On later runs, apply a new profile manually from the same tab.
 4. Open **Runtimes** to install the vendor components your chosen upscaler or Frame Generation mode needs.
@@ -51,6 +56,10 @@ The previous RTX 3060 8 GB benchmark averaged **27.2–29.4 base FPS** in the fi
 
 The launcher checks [GitHub Releases](https://github.com/hmei7-id/garuda-launcher/releases/latest) when it opens. An available update appears on **Home**. After an automatic update, the launcher shows the changelog once on restart. The updater verifies the release signature and package hashes. When engine files match the release manifest, it downloads the smaller **-launcher.zip**. Download **-win64.zip** for a fresh install. Open **Tools & Saves → Launcher Update** to check manually, manage update preferences or roll back.
 
+1. **Automatic update.** With the game closed, open the existing **Garuda-Launcher.exe**. If automatic installation is off, open **Home → Check for Updates** or **Tools & Saves → Launcher Update → Update Now**.
+2. **Manual launcher-only update.** Close the game and the launcher. If your installed engine matches the release, extract **-launcher.zip**, then copy the contents of its **Garuda-Launcher** folder into the existing folder that contains both **Garuda-Launcher.exe** and **garuda_engine**. Allow Windows to replace the launcher files.
+3. Open **Garuda-Launcher.exe** again and check the installed version under **Tools & Saves → Launcher Update**.
+
 | Data | Location |
 |---|---|
 | GitHub launcher settings, runtimes and logs | **%LOCALAPPDATA%\GarudaLauncher** |
@@ -86,7 +95,7 @@ Use the Rust and Windows SDK instructions under [Build dari source](#build-dari-
 
 ### Changelog, credits and license
 
-**0.0.4** adds English defaults for new GitHub installations, an explicit Indonesian translation setting, and improved DualShock 4 detection. See [CHANGELOG.md](CHANGELOG.md) for the release history.
+**0.0.5** fixes automatic updates launched from older versions and explains which ZIP to download. **0.0.4** introduced the English defaults, the Indonesian translation setting, and improved DualShock 4 detection. See [CHANGELOG.md](CHANGELOG.md) for the release history.
 
 Garuda Launcher and the engine are distributed under [GNU GPL v3.0](LICENSE).
 
@@ -167,7 +176,7 @@ garuda_release/
 └── release/                          ← SIAP PAKAI (untuk pemain)
     └── Garuda-Launcher/
         ├── Garuda-Launcher.exe       ← build rilis (data di %LOCALAPPDATA%\GarudaLauncher)
-        ├── assets/
+        ├── launcher-assets/
         └── garuda_engine/
             ├── bin/
             │   ├── garuda.exe        ← engine, build generik x86-64-v3 (semua CPU AVX2)
@@ -205,7 +214,12 @@ garuda_release/
 
 ## Cara pasang (pemain)
 
-1. Unduh **`Garuda-Launcher-0.0.4-win64.zip`** dari [GitHub Releases](https://github.com/hmei7-id/garuda-launcher/releases/latest) dan ekstrak ke SSD, misalnya `D:\Garuda-Launcher`.
+| Paket | Kapan dipakai | Isi |
+|---|---|---|
+| **-win64.zip** | Instalasi baru atau saat engine belum ada | Launcher, engine Windows x64, aset tampilan, mod opsional, dan subtitle Indonesia |
+| **-launcher.zip** | Update instalasi yang sudah memiliki engine yang kompatibel | Launcher, aset tampilan, dan dokumentasi |
+
+1. Untuk instalasi baru, unduh **`Garuda-Launcher-0.0.5-win64.zip`** dari [GitHub Releases](https://github.com/hmei7-id/garuda-launcher/releases/latest) dan ekstrak ke SSD, misalnya `D:\Garuda-Launcher`.
    Hindari `C:\Program Files` (folder itu tidak bisa ditulisi tanpa admin).
 2. Pastikan game Anda (folder yang berisi `game_scarlett_master.exe`) sudah ada di PC.
 3. Jalankan **`Garuda-Launcher.exe`**.
@@ -415,6 +429,12 @@ setting hanya dari rute dan save yang sama.
   otomatis hanya memberi tahu. Tombol **Update Sekarang** meminta izin Administrator sekali lalu memasangnya. Lebih
   praktis: taruh launcher di folder biasa seperti `D:\Garuda-Launcher`.
 
+### Cara update dari EXE atau ZIP
+
+1. **Otomatis.** Tutup game dan buka **Garuda-Launcher.exe** yang sudah terpasang. Jika pemasangan otomatis dimatikan, pilih **Beranda → Cek Update** atau **Backup & Alat → Update Launcher → Update Sekarang**.
+2. **Manual dengan paket kecil.** Tutup game dan launcher. Jika engine yang terpasang sudah cocok dengan rilis tujuan, ekstrak **-launcher.zip**. Salin isi folder **Garuda-Launcher** ke folder lama yang berisi **Garuda-Launcher.exe** dan **garuda_engine**. Izinkan Windows mengganti file launcher.
+3. Buka **Garuda-Launcher.exe** lagi dan periksa versi di **Backup & Alat → Update Launcher**. Untuk instalasi baru atau engine yang belum ada, gunakan **-win64.zip**.
+
 ### Aset setiap rilis
 
 | File | Isi |
@@ -426,6 +446,7 @@ setting hanya dari rute dan save yang sama.
 | `SHA256SUMS.txt.sig` | Tanda tangan RSA-3072 / SHA-256 atas `SHA256SUMS.txt` (base64). |
 
 Untuk maintainer: semua aset dibuat oleh `tools\make-release.ps1 -Version <versi>` dari `release\Garuda-Launcher`.
+Gunakan `dist\release-notes.md` untuk deskripsi rilis agar panduan instalasi dan update tercantum di setiap versi.
 Kunci privat penanda tangan ada di `%USERPROFILE%\.garuda-release\signing-key.xml` di PC maintainer dan tidak
 pernah masuk repo. Jika kunci itu hilang, launcher yang sudah terpasang tidak bisa menerima update otomatis lagi;
 pengguna harus mengunduh rilis baru secara manual.
@@ -521,6 +542,10 @@ Laporan bug: lampirkan hasil `Garuda-Launcher.exe --autotune` dan log dari tab *
 ## Changelog
 
 Riwayat lengkap ada di [CHANGELOG.md](CHANGELOG.md).
+
+### 0.0.5 · perbaikan update dari launcher lama
+
+- Launcher lama dapat memasang pembaruan saat jendelanya masih terbuka. README dan catatan rilis menjelaskan penggunaan kedua ZIP.
 
 ### 0.0.4 · bahasa dan controller PS4
 

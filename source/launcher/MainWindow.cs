@@ -318,6 +318,20 @@ namespace GarudaLauncher
 
     internal static class Theme
     {
+        internal static BitmapImage LoadLauncherBitmap(string path)
+        {
+            using (var stream = File.OpenRead(path))
+            {
+                var bitmap = new BitmapImage();
+                bitmap.BeginInit();
+                bitmap.CacheOption = BitmapCacheOption.OnLoad;
+                bitmap.StreamSource = stream;
+                bitmap.EndInit();
+                bitmap.Freeze();
+                return bitmap;
+            }
+        }
+
         // Every colour passes through the chosen palette (ThemePalette: Whiskey "Aged Barrel" by default, "Garuda Klasik"
         // = these original values unchanged, or the light "Parchment"). Raw* keeps a colour as written (brand marks).
         public static SolidColorBrush B(string hex)
@@ -919,7 +933,7 @@ namespace GarudaLauncher
             string ico = System.IO.Path.Combine(Paths.AssetsDir, "garuda-launcher.ico");
             if (File.Exists(ico))
             {
-                try { Icon = new BitmapImage(new Uri(ico, UriKind.Absolute)); } catch { }
+                try { Icon = Theme.LoadLauncherBitmap(ico); } catch { }
             }
 
             GarudaSplash.SetStatus(T("splash_ui"));
@@ -1334,7 +1348,7 @@ namespace GarudaLauncher
                 {
                     try
                     {
-                        var bimg = new BitmapImage(new Uri(banner, UriKind.Absolute));
+                        var bimg = Theme.LoadLauncherBitmap(banner);
                         backdrop.Children.Add(new Image { Source = bimg, Stretch = Stretch.UniformToFill, Opacity = 0.62 });
                     }
                     catch { }
@@ -1384,7 +1398,7 @@ namespace GarudaLauncher
             {
                 try
                 {
-                    var bi = new BitmapImage(new Uri(banner, UriKind.Absolute));
+                    var bi = Theme.LoadLauncherBitmap(banner);
                     pageGrid.Children.Add(new Image { Source = bi, Stretch = Stretch.UniformToFill, Opacity = 0.10, IsHitTestVisible = false });
                     pageGrid.Children.Add(new Border
                     {
@@ -1437,7 +1451,7 @@ namespace GarudaLauncher
                         Width = 44, Height = 44, CornerRadius = new CornerRadius(9), ClipToBounds = true,
                         BorderBrush = Theme.BrandStripe(), BorderThickness = new Thickness(1.5),
                         Margin = new Thickness(0, 0, 10, 0), VerticalAlignment = VerticalAlignment.Center,
-                        Background = new ImageBrush(new BitmapImage(new Uri(logoPath, UriKind.Absolute))) { Stretch = Stretch.UniformToFill }
+                        Background = new ImageBrush(Theme.LoadLauncherBitmap(logoPath)) { Stretch = Stretch.UniformToFill }
                     };
                     brandRow.Children.Add(tile);
                 }

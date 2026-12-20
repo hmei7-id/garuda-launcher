@@ -10,7 +10,6 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
-using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 
 // Launcher UI ported from Whiskey v0.7.0 (thelucyyferr/whiskey, Tauri launcher): its "Aged Barrel" / "Parchment"
@@ -205,7 +204,7 @@ namespace GarudaLauncher
                         Width = 74, Height = 74, CornerRadius = new CornerRadius(14), ClipToBounds = true,
                         BorderBrush = Theme.BrandStripe(), BorderThickness = new Thickness(2),
                         HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 0, 0, 14),
-                        Background = new ImageBrush(new BitmapImage(new Uri(logoPath, UriKind.Absolute))) { Stretch = Stretch.UniformToFill }
+                        Background = new ImageBrush(Theme.LoadLauncherBitmap(logoPath)) { Stretch = Stretch.UniformToFill }
                     });
                 }
                 catch { }

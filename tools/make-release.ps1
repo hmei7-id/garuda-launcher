@@ -41,7 +41,12 @@ New-Item -ItemType Directory -Force $dist | Out-Null
 Get-ChildItem $dist -File | Where-Object { $_.Name -ne 'release-notes.md' } | Remove-Item -Force
 
 $files = Get-ChildItem $pkg -Recurse -File | ForEach-Object {
-    [pscustomobject]@{ Full = $_.FullName; Rel = $_.FullName.Substring($pkg.Length + 1).Replace('\', '/') }
+    $rel = $_.FullName.Substring($pkg.Length + 1).Replace('\', '/')
+    # Older launchers may keep images in assets/ open while their updater runs.
+    if ($rel.StartsWith('assets/', [StringComparison]::OrdinalIgnoreCase)) {
+        $rel = 'launcher-assets/' + $rel.Substring('assets/'.Length)
+    }
+    [pscustomobject]@{ Full = $_.FullName; Rel = $rel }
 } | Sort-Object Rel
 
 function Get-Sha([string]$path) { (Get-FileHash -Algorithm SHA256 -LiteralPath $path).Hash.ToLowerInvariant() }
@@ -70,6 +75,15 @@ $manifest = ($files | ForEach-Object { "$(Get-Sha $_.Full)  $($_.Rel)" }) -join 
 $sums = (@($full, $small, 'MANIFEST.txt') | ForEach-Object { "$(Get-Sha (Join-Path $dist $_))  $_" }) -join "`n"
 $sumsPath = Join-Path $dist 'SHA256SUMS.txt'
 [IO.File]::WriteAllText($sumsPath, $sums + "`n", $utf8)
+
+$changeLogPath = Join-Path $repo 'CHANGELOG.md'
+$section = Select-String -LiteralPath $changeLogPath -Encoding UTF8 -Pattern ('^## \[' + [Regex]::Escape($Version) + '\]') | Select-Object -First 1
+if (-not $section) { throw "CHANGELOG.md has no section for $Version" }
+$lines = Get-Content -LiteralPath $changeLogPath -Encoding UTF8
+$notes = for ($i = $section.LineNumber; $i -lt $lines.Count -and $lines[$i] -notmatch '^## '; $i++) { $lines[$i] }
+$installGuide = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'release-install.md')).Replace('{{version}}', $Version)
+$releaseNotes = "## What's new / Perubahan`n`n" + ($notes -join "`n").Trim() + "`n`n" + $installGuide
+[IO.File]::WriteAllText((Join-Path $dist 'release-notes.md'), $releaseNotes, $utf8)
 
 $rsa = New-Object Security.Cryptography.RSACryptoServiceProvider
 try {
