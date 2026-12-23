@@ -341,7 +341,11 @@ namespace GarudaLauncher
             Add("mods_title", "Manajer Mod (.dll & .asi)", "Mods Manager (.dll & .asi)");
             Add("mods_sub", "Kelola mod native (.dll dan .asi / ViceHook.dll) dari %LOCALAPPDATA%\\garuda\\mods dan folder mods\\ di samping executable. Urutan muat: ViceHook.dll terlebih dahulu -> .dll -> .asi.", "Manage native mods (.dll and .asi / ViceHook.dll) across %LOCALAPPDATA%\\garuda\\mods and <exe_dir>\\mods. Load order: ViceHook.dll first -> .dll -> .asi.");
             Add("grp_mods_cfg", "Pengaturan Loader Mod", "Mod Loader Settings");
-            Add("music_apps_title", "Aplikasi Musik", "Music Apps");
+            Add("music_players_enable", "Aktifkan 3 Music Player (Spotify, Apple, YT Music)", "Enable 3 Music Players (Spotify, Apple, YT Music)");
+            Add("h_music_players_enable", "Matikan untuk menonaktifkan Spotify, Apple Music, dan YouTube Music (plugin & skrip) tanpa menghapus file atau konfigurasi.", "Turn off to disable Spotify, Apple Music, and YouTube Music (plugins & scripts) without deleting files or configs.");
+            Add("msg_music_applied_off", "3 Music Player dinonaktifkan.", "3 Music Players turned OFF.");
+            Add("msg_music_applied_on", "Music Player aktif ({0}).", "Music Players enabled ({0}).");
+            Add("music_apps_title", "Mode Aplikasi Musik", "Music Apps Mode");
             Add("music_apps_help", "Gabungan Spotify + Apple Music + YouTube Music: ketiga app hadir di ponsel 3D; tekan F8 untuk menu pilihan 3 player (atau langsung Ctrl+F1 Spotify, Ctrl+F2 Apple Music, Ctrl+F3 YT Music).", "Combines Spotify + Apple Music + YouTube Music: all 3 apps appear on the 3D phone; press F8 for the 3-player picker menu (or Ctrl+F1 Spotify, Ctrl+F2 Apple Music, Ctrl+F3 YT Music directly).");
             Add("music_apps_all", "Semua (Spotify + Apple + YT Music)", "All (Spotify + Apple + YT Music)");
             Add("music_apps_ytmusic", "YouTube Music", "YouTube Music");

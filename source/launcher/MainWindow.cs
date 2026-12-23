@@ -52,7 +52,19 @@ namespace GarudaLauncher
             {
                 string rawArg = args[i] ?? "";
                 string a = rawArg.Trim().ToLowerInvariant();
-                if (a == "id" || a == "en") forceLang = a;
+                if (a == "--home" && i + 1 < args.Length)
+                {
+                    string hd = (args[++i] ?? "").Trim().Trim('"');
+                    if (!string.IsNullOrWhiteSpace(hd))
+                        Environment.SetEnvironmentVariable("GARUDA_LAUNCHER_HOME", hd);
+                }
+                else if (a.StartsWith("--home="))
+                {
+                    string hd = rawArg.Trim().Substring("--home=".Length).Trim().Trim('"');
+                    if (!string.IsNullOrWhiteSpace(hd))
+                        Environment.SetEnvironmentVariable("GARUDA_LAUNCHER_HOME", hd);
+                }
+                else if (a == "id" || a == "en") forceLang = a;
                 else if (a == "--lang" && i + 1 < args.Length) forceLang = (args[++i] ?? "").Trim().ToLowerInvariant();
                 else if (a == "--check") doCheck = true;
                 else if (a == "--print-command") doPrint = true;
@@ -982,7 +994,14 @@ namespace GarudaLauncher
             _effectiveUiMode = GamepadBridge.ResolveEffectiveUiMode(_cfg, _lastPad);
             _effectiveGlyphStyle = GamepadBridge.ResolveEffectiveGlyphStyle(_cfg, _padLayout, _lastPad);
 
-            Title = Program.LauncherName + " v" + Updater.Version + " | " + Program.Publisher;
+            string customHome = Environment.GetEnvironmentVariable("GARUDA_LAUNCHER_HOME");
+            string profileSuffix = "";
+            if (!string.IsNullOrWhiteSpace(customHome))
+            {
+                string leaf = System.IO.Path.GetFileName(customHome.Trim().Trim('"').TrimEnd('\\', '/'));
+                if (!string.IsNullOrWhiteSpace(leaf)) profileSuffix = " [" + leaf + "]";
+            }
+            Title = Program.LauncherName + " v" + Updater.Version + profileSuffix + " | " + Program.Publisher;
             var work = SystemParameters.WorkArea;
             Width = Math.Min(1320, Math.Max(980, work.Width * 0.90));
             Height = Math.Min(840, Math.Max(620, work.Height * 0.90));
@@ -4218,38 +4237,54 @@ namespace GarudaLauncher
             RegisterNavCheck("mods:master", chkMods);
             cfgCard.Children.Add(MakeSettingRow(T("lbl_mods_enable"), T("h_mods_enable"), chkMods));
 
-            if (CoreServices.BundledMusicRoot(_cfg) != null)
+            if (CoreServices.HasInstalledMusicMods(_cfg))
             {
-                var musicApp = MakeCombo(270, new[] {
-                    new ComboOpt("all", T("music_apps_all")),
-                    new ComboOpt("spotify", "Spotify"),
-                    new ComboOpt("apple", "Apple Music"),
-                    new ComboOpt("ytmusic", T("music_apps_ytmusic")),
-                    new ComboOpt("off", T("music_apps_off"))
-                }, _cfg.MusicApp, delegate(string service)
+                var chkMusic = MakeToggle(_cfg.MusicApp != "off", delegate(bool enabled)
                 {
-                    _cfg.MusicApp = service;
+                    _cfg.MusicApp = enabled ? "all" : "off";
+                    CoreServices.ApplyMusicAppState(_cfg);
                     CoreServices.SaveConfig(_cfg, _padLayout);
                     SwitchTab("mods");
-                    SetStatus(T("msg_saved"), Theme.AccentCyan);
+                    SetStatus(enabled ? TF("msg_music_applied_on", T("music_apps_all")) : T("msg_music_applied_off"),
+                        enabled ? Theme.AccentCyan : Theme.AccentAmber);
                 });
-                RegisterNavCombo("mods:music_app", musicApp);
-                cfgCard.Children.Add(MakeSettingRow(T("music_apps_title"), T("music_apps_help"), musicApp));
+                RegisterNavCheck("mods:music_enable", chkMusic);
+                cfgCard.Children.Add(MakeSettingRow(T("music_players_enable"), T("h_music_players_enable"), chkMusic));
 
-                if (_cfg.MusicApp == "all")
+                if (_cfg.MusicApp != "off")
                 {
-                    var musicRadio = MakeCombo(210, new[] {
+                    var musicApp = MakeCombo(270, new[] {
+                        new ComboOpt("all", T("music_apps_all")),
                         new ComboOpt("spotify", "Spotify"),
                         new ComboOpt("apple", "Apple Music"),
-                        new ComboOpt("ytmusic", T("music_apps_ytmusic"))
-                    }, _cfg.MusicRadio, delegate(string radio)
+                        new ComboOpt("ytmusic", T("music_apps_ytmusic")),
+                        new ComboOpt("off", T("music_apps_off"))
+                    }, _cfg.MusicApp, delegate(string service)
                     {
-                        _cfg.MusicRadio = radio;
+                        _cfg.MusicApp = service;
+                        CoreServices.ApplyMusicAppState(_cfg);
                         CoreServices.SaveConfig(_cfg, _padLayout);
-                        SetStatus(T("msg_saved"), Theme.AccentCyan);
+                        SwitchTab("mods");
+                        SetStatus(service == "off" ? T("msg_music_applied_off") : TF("msg_music_applied_on", service), Theme.AccentCyan);
                     });
-                    RegisterNavCombo("mods:music_radio", musicRadio);
-                    cfgCard.Children.Add(MakeSettingRow(T("music_radio_title"), T("music_radio_help"), musicRadio));
+                    RegisterNavCombo("mods:music_app", musicApp);
+                    cfgCard.Children.Add(MakeSettingRow(T("music_apps_title"), T("music_apps_help"), musicApp));
+
+                    if (_cfg.MusicApp == "all")
+                    {
+                        var musicRadio = MakeCombo(210, new[] {
+                            new ComboOpt("spotify", "Spotify"),
+                            new ComboOpt("apple", "Apple Music"),
+                            new ComboOpt("ytmusic", T("music_apps_ytmusic"))
+                        }, _cfg.MusicRadio, delegate(string radio)
+                        {
+                            _cfg.MusicRadio = radio;
+                            CoreServices.SaveConfig(_cfg, _padLayout);
+                            SetStatus(T("msg_saved"), Theme.AccentCyan);
+                        });
+                        RegisterNavCombo("mods:music_radio", musicRadio);
+                        cfgCard.Children.Add(MakeSettingRow(T("music_radio_title"), T("music_radio_help"), musicRadio));
+                    }
                 }
             }
 

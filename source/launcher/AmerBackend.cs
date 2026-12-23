@@ -209,7 +209,10 @@ namespace GarudaLauncher
         static bool CopyIfNewer(string srcFile, string dstFile, bool preserveExistingConfig)
         {
             string fileName = Path.GetFileName(dstFile);
-            if (preserveExistingConfig && File.Exists(dstFile))
+            bool destinationExists = File.Exists(dstFile);
+            if (!destinationExists && fileName.EndsWith(".asi", StringComparison.OrdinalIgnoreCase)
+                && File.Exists(dstFile + ".disabled")) return false;
+            if (preserveExistingConfig && destinationExists)
             {
                 if (string.Equals(fileName, "vi_radio.toml", StringComparison.OrdinalIgnoreCase)
                     || string.Equals(fileName, "ytm_radio.toml", StringComparison.OrdinalIgnoreCase)
@@ -219,7 +222,7 @@ namespace GarudaLauncher
             }
             string parent = Path.GetDirectoryName(dstFile);
             if (!string.IsNullOrEmpty(parent)) Directory.CreateDirectory(parent);
-            bool needCopy = !File.Exists(dstFile);
+            bool needCopy = !destinationExists;
             if (!needCopy)
             {
                 var si = new FileInfo(srcFile);
@@ -262,9 +265,16 @@ namespace GarudaLauncher
         public static int SyncModsAcrossEngines(LauncherConfig cfg)
         {
             if (cfg == null || cfg.ModsDisabled) return 0;
+            // Isolated profile homes (e.g. GarudaMandy via GARUDA_LAUNCHER_HOME / --home) keep their own mods cleanly isolated.
+            if (!string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("GARUDA_LAUNCHER_HOME")))
+            {
+                CoreServices.ApplyMusicAppState(cfg);
+                return 0;
+            }
             int copied = 0;
             try
             {
+                CoreServices.ApplyMusicAppState(cfg);
                 bool toLarp = IsLarpEngine(cfg.RunnerPath);
                 string garudaRunner = FindPerformanceRunner();
                 string garudaMods = (!string.IsNullOrEmpty(garudaRunner) && File.Exists(garudaRunner))
@@ -375,6 +385,7 @@ namespace GarudaLauncher
                         if (CopyIfNewer(f, target, true)) copied++;
                     }
                 }
+                CoreServices.ApplyMusicAppState(cfg);
             }
             catch { }
             return copied;
@@ -1309,11 +1320,24 @@ namespace GarudaLauncher
         {
             try
             {
-                string root = Path.GetPathRoot(Path.GetFullPath(dir));
-                return new DriveInfo(root).AvailableFreeSpace >> 30;
+                string existing = Path.GetFullPath(dir);
+                while (!Directory.Exists(existing))
+                {
+                    existing = Path.GetDirectoryName(existing);
+                    if (string.IsNullOrEmpty(existing)) return 0;
+                }
+
+                // Query the cache directory so a junction uses its target volume's budget.
+                string directory = existing.TrimEnd('\\', '/') + Path.DirectorySeparatorChar;
+                ulong available;
+                return GetDiskFreeSpaceEx(directory, out available, IntPtr.Zero, IntPtr.Zero)
+                    ? (long)(available >> 30) : 0;
             }
             catch { return 0; }
         }
+
+        [System.Runtime.InteropServices.DllImport("kernel32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode, SetLastError = true)]
+        static extern bool GetDiskFreeSpaceEx(string directory, out ulong available, IntPtr total, IntPtr free);
 
         [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
         class MemStatus

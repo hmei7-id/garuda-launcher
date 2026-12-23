@@ -2,14 +2,14 @@
 
 **Garuda-Launcher-{{version}}-win64.zip** contains the Windows launcher and engine, artwork, optional mods (including the combined Spotify + Apple Music + YouTube Music bundle), and the Indonesian subtitle pack.
 
-### Update from v0.0.3 – v0.0.6 to v{{version}} WITHOUT recompiling shaders
+### Update from v0.0.3 – v0.0.8 to v{{version}} WITHOUT recompiling shaders
 
-Your existing shader cache is **100% compatible** with v{{version}} (`garuda.exe`, `garuda-adl.exe`, `garuda-generic.exe`, and `shader-replace/` are byte-for-byte identical, and `garuda_engine/cache/` is never included in the ZIP).
+Your existing shader cache is **100% compatible** with v{{version}} (`crates/larp-shader/` and `shader-replace/` remain untouched so the shader translation identity is unchanged, and `garuda_engine/cache/` is never included in the ZIP).
 
 **Method A — Automatic Update (Recommended):**
 1. Close the game if it is running.
-2. Open your existing **Garuda-Launcher.exe** (`v0.0.3`–`v0.0.6`).
-3. Click **Home → Check for Updates** (or **Tools & Saves → Launcher Update → Update Now**). The updater downloads, verifies the RSA signature, preserves `garuda_engine/cache/` and your CPU engine build (`garuda-adl.exe`), and restarts into v{{version}}.
+2. Open your existing **Garuda-Launcher.exe** (`v0.0.3`–`v0.0.8`).
+3. Click **Home → Check for Updates** (or **Tools & Saves → Launcher Update → Update Now**). The updater downloads, verifies the RSA signature, preserves `garuda_engine/cache/` and upgrades `garuda.exe` to the new PGO build, then restarts into v{{version}}.
 4. Launch the game — **0 shaders need recompiling**.
 
 **Method B — Manual Overwrite with `Garuda-Launcher-{{version}}-win64.zip`:**
@@ -26,16 +26,16 @@ Your existing shader cache is **100% compatible** with v{{version}} (`garuda.exe
 
 ---
 
-## Instalasi dan Tutorial Update v0.0.3 – v0.0.6 ke v{{version}} TANPA Recompile Ulang Shader
+## Instalasi dan Tutorial Update v0.0.3 – v0.0.8 ke v{{version}} TANPA Recompile Ulang Shader
 
 **Garuda-Launcher-{{version}}-win64.zip** berisi launcher dan engine Windows, aset tampilan, mod opsional (termasuk gabungan Spotify + Apple Music + YouTube Music), dan paket subtitle Indonesia.
 
-Cache shader Anda dari **v0.0.3, v0.0.4, v0.0.5, maupun v0.0.6** **100% kompatibel** dengan v{{version}} karena file engine (`garuda.exe`, `garuda-adl.exe`, `garuda-generic.exe`) dan `shader-replace/` identik 100%, serta folder `garuda_engine/cache/` **tidak pernah** ada di dalam ZIP.
+Cache shader Anda dari **v0.0.3 hingga v0.0.8** **100% kompatibel** dengan v{{version}} karena translator shader (`crates/larp-shader/`) dan `shader-replace/` tidak disentuh (identitas cache shader tetap sama), serta folder `garuda_engine/cache/` **tidak pernah** ada di dalam ZIP.
 
 **Cara A — Update Otomatis dari Launcher (Disarankan):**
 1. Tutup game jika sedang berjalan.
-2. Buka **Garuda-Launcher.exe** lama Anda (`v0.0.3`–`v0.0.6`).
-3. Klik **Beranda → Cek Update** (atau **Backup & Alat → Update Launcher → Update Sekarang**). Updater akan mengunduh, memverifikasi tanda tangan digital, mempertahankan folder `garuda_engine/cache/` serta build CPU engine Anda, lalu membuka v{{version}}.
+2. Buka **Garuda-Launcher.exe** lama Anda (`v0.0.3`–`v0.0.8`).
+3. Klik **Beranda → Cek Update** (atau **Backup & Alat → Update Launcher → Update Sekarang**). Updater akan mengunduh, memverifikasi tanda tangan digital, mempertahankan folder `garuda_engine/cache/` sekaligus memperbarui `garuda.exe` ke build PGO terbaru, lalu membuka v{{version}}.
 4. Langsung mainkan — **tidak perlu recompile ulang shader**.
 
 **Cara B — Timpa Manual dengan `Garuda-Launcher-{{version}}-win64.zip` (dari v0.0.3 ke v{{version}}):**

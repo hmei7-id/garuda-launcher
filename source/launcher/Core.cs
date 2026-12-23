@@ -2372,6 +2372,7 @@ namespace GarudaLauncher
             string cacheDir = GetCacheDir(cfg);
             Directory.CreateDirectory(cacheDir);
             AmerBackend.SyncModsAcrossEngines(cfg);
+            ApplyMusicAppState(cfg);
             string argsStr = BuildArgsString(cfg, padLayout);
 
             // GARUDA_TEST_MUTED=1 (test harnesses): the game stays muted, so the launcher does not unmute it.
@@ -3170,14 +3171,158 @@ namespace GarudaLauncher
             return null;
         }
 
+        private static readonly string[] MusicAppleFiles = new[]
+        {
+            "AppleMusicVI.asi",
+            @"VISE\scripts\apple_music_tile.luau",
+            @"scripts\apple_music_tile.luau"
+        };
+
+        private static readonly string[] MusicSpotifyFiles = new[]
+        {
+            @"VISE\plugins\spotify_phone.asi",
+            @"plugins\spotify_phone.asi",
+            @"VISE\plugins\vi_radio.asi",
+            @"plugins\vi_radio.asi",
+            @"VISE\scripts\spotify_phone.luau",
+            @"scripts\spotify_phone.luau"
+        };
+
+        private static readonly string[] MusicYtFiles = new[]
+        {
+            @"VISE\plugins\ytm_radio.asi",
+            @"plugins\ytm_radio.asi",
+            @"VISE\scripts\yt_music.luau",
+            @"scripts\yt_music.luau",
+            @"VISE\scripts\youtube_music_phone.luau",
+            @"scripts\youtube_music_phone.luau"
+        };
+
+        private static readonly string[] MusicHubFiles = new[]
+        {
+            @"VISE\scripts\music_hub.luau",
+            @"scripts\music_hub.luau"
+        };
+
+        private static List<string> CollectManagedModsDirs(LauncherConfig cfg)
+        {
+            var dirs = new List<string>();
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            Action<string> addRunner = delegate(string runner)
+            {
+                if (string.IsNullOrWhiteSpace(runner)) return;
+                try
+                {
+                    string bin = Path.GetDirectoryName(Path.GetFullPath(runner));
+                    if (string.IsNullOrEmpty(bin)) return;
+                    string m = Path.Combine(bin, "mods");
+                    if (Directory.Exists(m) && seen.Add(Path.GetFullPath(m)))
+                        dirs.Add(m);
+                }
+                catch { }
+            };
+
+            if (cfg != null) addRunner(cfg.RunnerPath);
+            // Only cross-manage main Garuda + LARP engine folders when not in an isolated GARUDA_LAUNCHER_HOME profile.
+            if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("GARUDA_LAUNCHER_HOME")))
+            {
+                addRunner(AmerBackend.FindPerformanceRunner());
+                addRunner(AmerBackend.FindLarpRunner(cfg != null ? cfg.LarpRunnerPath : null));
+            }
+            return dirs;
+        }
+
+        private static bool SetMusicFileEnabled(string activePath, bool enable)
+        {
+            try
+            {
+                string disabledPath = activePath + ".disabled";
+                bool hasActive = File.Exists(activePath);
+                bool hasDisabled = File.Exists(disabledPath);
+                if (enable)
+                {
+                    if (!hasActive && hasDisabled)
+                    {
+                        File.Move(disabledPath, activePath);
+                        return true;
+                    }
+                    if (hasActive && hasDisabled)
+                    {
+                        try { File.Delete(disabledPath); } catch { }
+                    }
+                }
+                else
+                {
+                    if (hasActive)
+                    {
+                        if (hasDisabled)
+                        {
+                            try { File.Delete(disabledPath); } catch { }
+                        }
+                        File.Move(activePath, disabledPath);
+                        return true;
+                    }
+                }
+            }
+            catch { }
+            return false;
+        }
+
+        internal static bool HasInstalledMusicMods(LauncherConfig cfg)
+        {
+            if (BundledMusicRoot(cfg) != null) return true;
+            var dirs = CollectManagedModsDirs(cfg);
+            var groups = new[] { MusicAppleFiles, MusicSpotifyFiles, MusicYtFiles, MusicHubFiles };
+            for (int d = 0; d < dirs.Count; d++)
+            {
+                for (int g = 0; g < groups.Length; g++)
+                {
+                    string[] files = groups[g];
+                    for (int i = 0; i < files.Length; i++)
+                    {
+                        string p = Path.Combine(dirs[d], files[i]);
+                        if (File.Exists(p) || File.Exists(p + ".disabled"))
+                            return true;
+                    }
+                }
+            }
+            return false;
+        }
+
+        public static int ApplyMusicAppState(LauncherConfig cfg)
+        {
+            if (cfg == null) return 0;
+            string mode = (cfg.MusicApp ?? "all").Trim().ToLowerInvariant();
+            bool wantApple = (mode == "all" || mode == "apple");
+            bool wantSpotify = (mode == "all" || mode == "spotify");
+            bool wantYt = (mode == "all" || mode == "ytmusic");
+            bool wantHub = (mode == "all");
+
+            int changed = 0;
+            var dirs = CollectManagedModsDirs(cfg);
+            for (int d = 0; d < dirs.Count; d++)
+            {
+                string modsDir = dirs[d];
+                for (int i = 0; i < MusicAppleFiles.Length; i++)
+                    if (SetMusicFileEnabled(Path.Combine(modsDir, MusicAppleFiles[i]), wantApple)) changed++;
+                for (int i = 0; i < MusicSpotifyFiles.Length; i++)
+                    if (SetMusicFileEnabled(Path.Combine(modsDir, MusicSpotifyFiles[i]), wantSpotify)) changed++;
+                for (int i = 0; i < MusicYtFiles.Length; i++)
+                    if (SetMusicFileEnabled(Path.Combine(modsDir, MusicYtFiles[i]), wantYt)) changed++;
+                for (int i = 0; i < MusicHubFiles.Length; i++)
+                    if (SetMusicFileEnabled(Path.Combine(modsDir, MusicHubFiles[i]), wantHub)) changed++;
+            }
+            return changed;
+        }
+
         // Uses GARUDA_* variables (never LARP_*) so VODKA's warm pipeline manifest identity stays 100% identical.
         internal static Dictionary<string, string> BundledMusicEnv(LauncherConfig cfg)
         {
             var env = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-            if (cfg == null) return env;
+            if (cfg == null || cfg.ModsDisabled || cfg.MusicApp == "off") return env;
             string folder = BundledMusicFolder(cfg);
             bool localCombinedMods = false;
-            if (folder == null && !cfg.ModsDisabled && !string.IsNullOrEmpty(cfg.RunnerPath))
+            if (folder == null && !string.IsNullOrEmpty(cfg.RunnerPath))
             {
                 try
                 {
@@ -3190,7 +3335,7 @@ namespace GarudaLauncher
                 catch { }
             }
             if (folder == null && !localCombinedMods) return env;
-            if (localCombinedMods || cfg.MusicApp == "all")
+            if (cfg.MusicApp == "all")
             {
                 env["GARUDA_MUSIC_COMBINED"] = "1";
                 string radio = (cfg.MusicRadio ?? "ytmusic").Trim().ToLowerInvariant();
