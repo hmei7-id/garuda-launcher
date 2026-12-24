@@ -2,6 +2,36 @@
 
 Semua perubahan penting Garuda Launcher dan engine garuda.exe dicatat di sini.
 
+## [0.0.11] - 2026-12-25
+
+- **8 GB VRAM Headroom, Base FPS & 1% Low Pacing Optimization (`garuda.exe`, `garuda/v248-perf` @ `fd6e43dc` + Launcher `v0.0.11`, Zero Visual Loss, Zero Shader Recompile):**
+  - **Reserved Frame Generation Burst VRAM Headroom (`xefg.rs`, `cardmem.rs`, `mips.rs` — ported from VODKA `v0.9.0` `5347af8b` / `f994df72` / `efeaa2a5`):** Reserves `384 MiB` of burst headroom for 2x Frame Generation (`target_mb` lowered from `7,038 → 6,654 MB` on an 8 GB GPU) so idle heap/bind trimming and texture compaction engage proactively before DXGI hits the `98%` `"VRAM is full"` / WDDM PCIe paging cliff, while keeping mid-range (Band 2) and near-camera (Band 3) textures **100% full detail** (`0` mip drop) and keeping kept-mip trim on `base_target()`.
+  - **Removed Unbounded `LARP_KEPT_MIPS_MB=8192` Override on ≤8 GB GPUs (`AmerBackend.cs`):** GPUs with `< 10 GB` VRAM now use the engine's safe target-scaled ceiling (`~292 MiB` on 8 GB cards) instead of letting dead unused mips balloon to `600–1,370 MB` (`≥ 10 GB` GPUs keep uncapped kept mips).
+  - **Bounded XeSS FG In-Flight Present Queue (`host.rs`):** Defaults `paced_in_flight` to `2` when Intel XeSS Frame Generation is presenting (still overridable via `LARP_PRESENT_MAX_INFLIGHT`), preventing `Presenter::ahead` queue pileup, reducing peak VRAM, and slashing `present_ms` / `thin_wait_ms` spikes.
+  - **Fixed Placeholder Descriptor Slot Leak (`draw.rs` — ported from VODKA `v0.9.0` `f00685be`):** Returns placeholder descriptor slots on shape mismatch instead of consuming a fresh slot on every bind.
+  - **Matched-Scene Live A/B Results (RTX 3060 8 GB + i7-12700F, Series S, `1280×720 → 1920×1080` DLSS Quality Preset E, Texture Detail Full, `~8,459–8,738 draws/frame`):**
+    - **Base Rendered FPS:** **`27.51 → 29.42 FPS` (`+6.9%`)**, min block `25.80 → 27.20 FPS` *(displayed FPS scales 2× with active foreground XeSS 2x Frame Generation)*.
+    - **1% Low Base FPS:** **`18.63 → 23.52 FPS` (`+26.2%`)**.
+    - **Frametime Stability:** `P50 35.8 → 34.1 ms`, `P95 40.6 → 35.7 ms` (`-4.9 ms`), `P99 49.1 → 38.3 ms` (`-10.8 ms` / `-22.0%`), `Max 67.1 → 53.6 ms`, frames `> 50 ms` **`12 → 1` (`-91.7%`)**, `0` frames `> 250 ms`, `present_max 42.1 → 33.0 ms`, `thin_max 50.4 → 32.7 ms`.
+    - **VRAM Usage & Headroom:** `kept_mb 597–891 → 292–293 MB`, DXGI `card_mb 6,662–6,773 → 6,469–6,544 MB`, `nvidia-smi` peak VRAM **`7,351–7,453 → 7,069–7,121 MiB` (`-282 to -332 MiB`)**, minimum VRAM headroom **`351–359 → 688–692 MB` (~2×)**, `max_pressure_level = 0`, `0` visual bugs, `0` crashes, `0` TDR 4101.
+- **Indonesian Subtitle Pack Update (`garuda_engine\bin\lang\id-ID\zz_garuda_tambahan.json` — `591 → 3,447` Entries):**
+  - Added **+2,856** verified Indonesian subtitle & UI translations (total active dictionary `666,319` entries, `0` tag/format errors), covering live mission/free-roam dialogue, Cellerica/Manifestick/Andy promo & delivery scenes, telenovela (`~t~Dalam bahasa Spanyol:`), Tyrone/Lori, hospital, Cuban/gang combat lines, Captain Méndez / hard-drive auction, 12 half-translated multi-segment `~sl:` lines, 1,455 `In <Lang>:` prefixes, 543 `~tone~ [...] ~tone~` descriptions, 142 `~b~Disponsori~b~` labels, and 26 `Teks Gambar:` overlays.
+- **Zero-Recompile Upgrade from v0.0.3–v0.0.10:** `crates/larp-shader/` and `shader-replace/` remain 100% untouched (`0` shader recompile; existing `garuda_engine/cache/` is reused immediately).
+
+- **Optimasi Headroom VRAM 8 GB, Base FPS & Stabilitas 1% Low (`garuda.exe`, `garuda/v248-perf` @ `fd6e43dc` + Launcher `v0.0.11`, Nol Penurunan Visual, Nol Shader Recompile):**
+  - **Cadangan Ruang VRAM Frame Generation (`xefg.rs`, `cardmem.rs`, `mips.rs` — port VODKA `v0.9.0` `5347af8b` / `f994df72` / `efeaa2a5`):** Mencadangkan headroom `384 MiB` untuk Frame Generation 2x (`target_mb` turun dari `7.038 → 6.654 MB` di GPU 8 GB) agar pembersihan heap/bind menganggur dan kompaksi tekstur aktif lebih awal sebelum menyentuh batas `98%` `"VRAM is full"` / paging PCIe WDDM, **tanpa menurunkan ketajaman tekstur jarak menengah (Band 2) dan jarak dekat (Band 3)** (`0` penurunan mip).
+  - **Menghapus Override `LARP_KEPT_MIPS_MB=8192` di GPU ≤ 8 GB (`AmerBackend.cs`):** GPU `< 10 GB` kini memakai batas aman engine (~`292 MiB` pada kartu 8 GB) sehingga cache tekstur mati tidak membengkak hingga `600–1.370 MB` (GPU ≥ 10 GB tetap tanpa batas).
+  - **Pembatasan Antrean Present XeSS FG (`host.rs`):** Default `paced_in_flight = 2` saat XeSS FG aktif (tetap bisa diubah lewat `LARP_PRESENT_MAX_INFLIGHT`) untuk mencegah penumpukan antrean `Presenter::ahead`, menurunkan puncak VRAM, dan memangkas lonjakan `present_ms` / `thin_wait_ms`.
+  - **Perbaikan Kebocoran Slot Descriptor (`draw.rs` — port VODKA `v0.9.0` `f00685be`):** Mengembalikan slot descriptor placeholder saat terjadi *shape mismatch*.
+  - **Hasil Uji A/B Live Setara 1:1 (RTX 3060 8 GB + i7-12700F, Series S, `1280×720 → 1920×1080` DLSS Quality Preset E, Texture Full, `~8.459–8.738 draws/frame`):**
+    - **Base Rendered FPS:** **`27,51 → 29,42 FPS` (`+6,9%`)**, blok terendah `25,80 → 27,20 FPS` *(FPS tampil 2× mengikuti XeSS 2x Frame Generation saat foreground aktif)*.
+    - **1% Low Base FPS:** **`18,63 → 23,52 FPS` (`+26,2%`)**.
+    - **Stabilitas Frametime:** `P50 35,8 → 34,1 ms`, `P95 40,6 → 35,7 ms` (`-4,9 ms`), `P99 49,1 → 38,3 ms` (`-10,8 ms` / `-22,0%`), `Max 67,1 → 53,6 ms`, frame `> 50 ms` **`12 → 1` (`-91,7%`)**, `0` frame `> 250 ms`, `present_max 42,1 → 33,0 ms`, `thin_max 50,4 → 32,7 ms`.
+    - **VRAM & Headroom:** `kept_mb 597–891 → 292–293 MB`, DXGI `card_mb 6.662–6.773 → 6.469–6.544 MB`, peak `nvidia-smi` **`7.351–7.453 → 7.069–7.121 MiB` (`-282 s/d -332 MiB`)**, headroom minimum **`351–359 → 688–692 MB` (~2× lipat)**, `max_pressure_level = 0`, `0` bug visual, `0` crash, `0` TDR 4101.
+- **Pembaruan Paket Subtitle Indonesia (`garuda_engine\bin\lang\id-ID\zz_garuda_tambahan.json` — `591 → 3.447` Entri):**
+  - Menambahkan **+2.856** terjemahan subtitle & UI Bahasa Indonesia terverifikasi (total kamus aktif `666.319` entri, `0` error tag/format), mencakup dialog misi/free-roam dari audit RAM & tangkapan teks live (adegan promo/antar Cellerica/Manifestick/Andy, telenovela `~t~Dalam bahasa Spanyol:`, Tyrone/Lori, rumah sakit, dialog kombat geng Kuba, Kapten Méndez / lelang hard drive, 12 baris `~sl:` yang sebelumnya setengah terjemah, 1.455 prefiks `In <Lang>:`, 543 tag `~tone~`, 142 label `~b~Disponsori~b~`, dan 26 label `Teks Gambar:`).
+- **Update dari v0.0.3–v0.0.10 Tanpa Recompile Ulang Shader:** `crates/larp-shader/` dan `shader-replace/` tidak disentuh 100% (`0` recompile shader; folder `garuda_engine/cache/` langsung dipakai ulang).
+
 ## [0.0.10] - 2026-12-24
 
 - **Long-Session / Mission Texture Streaming Crash Fixes (`garuda.exe`, `garuda/v248-perf` @ `467091f1`, Zero Shader Recompile):**

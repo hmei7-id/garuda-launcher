@@ -1131,11 +1131,11 @@ namespace GarudaLauncher
             e["LARP_DRIVER_CACHE_QUIET"] = "1";
             e["LARP_ASYNC_RESIDENT"] = "1";
             e["LARP_UI_HALF"] = "0";
-            // VRAM: no artificial cap on the unused-mip cache (engine default is 1/24 of the card, 128-512 MiB, which made
-            // textures drop and stream in again: 1,294 re-reads in a 7-minute run). The whole card is allowed; the engine
-            // still drops the cache first when the Windows (DXGI) budget gets close, so it never pages to system RAM.
+            // VRAM: on >=10 GB cards keep the unused-mip cache uncapped (reduces texture re-reads); on <=8 GB cards
+            // let the engine's own target-scaled ceiling (~288 MiB on 8 GB) bound kept_mb so dead mips never balloon
+            // to 1+ GB and push DXGI usage into the 7.0 GB WDDM paging cliff.
             long vram = GpuVramMb();
-            if (vram >= 4000) e["LARP_KEPT_MIPS_MB"] = vram.ToString(CultureInfo.InvariantCulture);   // the whole card: no cap of ours
+            if (vram >= 10000) e["LARP_KEPT_MIPS_MB"] = vram.ToString(CultureInfo.InvariantCulture);
             e["LARP_FORCE_AF"] = "16";
             // Button icons in the game: PlayStation symbols (Cross/Circle/Square/Triangle, L1-R2) by default, whatever pad
             // is used; Xbox, automatic (by the pad found at start) or keyboard key caps on request. Not part of the cache key.
