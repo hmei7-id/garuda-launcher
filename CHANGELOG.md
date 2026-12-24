@@ -2,6 +2,24 @@
 
 Semua perubahan penting Garuda Launcher dan engine garuda.exe dicatat di sini.
 
+## [0.0.10] - 2026-12-24
+
+- **Long-Session / Mission Texture Streaming Crash Fixes (`garuda.exe`, `garuda/v248-perf` @ `467091f1`, Zero Shader Recompile):**
+  - **Fixed `xmem_stream_pool_release` Underflow Crash (`0x80000003` at `+0x221C150`):**
+    - Guarded `job_add_entry` (`0xFD359`, `mip_stream_guard.rs`) so `cur == 0 && wanted == 0` empty-slot cleanup entries no longer read `class.pages[E]` out of bounds (`class.slices`) and falsely decrement small-bucket counters (`b0..b6`), preventing under-reserved `job.pages_in`.
+    - Replaced the unchecked `(pages_in << 16) - counter` cast in `residency_update` (`apps/larp/src/mips.rs`) with signed `pool_adjust(delta)` + `xmem_stream_pool_take` (`0x221C0C0`) and atomic `POOL_DEBT` absorption on subsequent releases so `xmem_stream_pool_release` can never receive a wrapped negative `u64` or underflow.
+  - **Fixed Texture Streaming Metadata Pool Exhaustion (`0x80000003` at `+0x3E425DA`):** Expanded the Series 1.0.2.1 texture streaming metadata pool capacity from `40,000` to `60,000` entries (preserving `u16` free-list sentinels) to prevent crashes during 20–40+ minute play sessions and heavy mission area transitions.
+  - **Fixed First-Mip Range Underflow (`0xC0000005` at `+0xFD193`):** Guarded `r14 == 0` in `job_add_entry` (`0xFD188`) so entry zero never indexes `[r15 + r8*2 + 0x18]` with `r8 = 0xFFFFFFFF`.
+  - **Zero-Recompile Upgrade from v0.0.3–v0.0.9:** `crates/larp-shader/` and `shader-replace/` remain 100% untouched (`0` shader recompile; existing `garuda_engine/cache/` is reused immediately).
+
+- **Perbaikan Crash / FC Texture Streaming Saat Main Lama & Misi (`garuda.exe`, `garuda/v248-perf` @ `467091f1`, Nol Shader Recompile):**
+  - **Perbaikan Crash Underflow `xmem_stream_pool_release` (`0x80000003` di `+0x221C150`):**
+    - Menambahkan guard di `job_add_entry` (`0xFD359`, `mip_stream_guard.rs`) agar entri cleanup `cur == 0 && wanted == 0` tidak lagi membaca `class.pages[E]` out-of-bounds (`class.slices`) dan mengurangi counter bucket kecil secara keliru.
+    - Mengganti cast `(pages_in << 16) - counter` di `residency_update` (`apps/larp/src/mips.rs`) dengan `pool_adjust(delta)` bertanda + `xmem_stream_pool_take` (`0x221C0C0`) serta penyerapan `POOL_DEBT` atomik, sehingga `xmem_stream_pool_release` tidak mungkin lagi menerima nilai negatif wrap-around atau mengalami underflow.
+  - **Perbaikan Habisnya Metadata Pool Texture Streaming (`0x80000003` di `+0x3E425DA`):** Memperluas kapasitas metadata pool streaming tekstur Series 1.0.2.1 dari `40.000` menjadi `60.000` entri (tetap menyisakan sentinel free-list `u16`) untuk mencegah FC saat sesi bermain 20–40+ menit dan transisi area misi.
+  - **Perbaikan Underflow Indeks First-Mip (`0xC0000005` di `+0xFD193`):** Menambahkan guard `r14 == 0` di `job_add_entry` (`0xFD188`) agar entri ke-0 tidak pernah mengindeks dengan `r8 = 0xFFFFFFFF`.
+  - **Update dari v0.0.3–v0.0.9 Tanpa Recompile Ulang Shader:** `crates/larp-shader/` dan `shader-replace/` tidak disentuh 100% (`0` recompile shader; folder `garuda_engine/cache/` langsung dipakai ulang).
+
 ## [0.0.9] - 2026-12-23
 
 - **Engine Performance, Pacing & Stability Overhaul (`garuda.exe`, `garuda/v248-perf`, Matched Single-CGU Fat LTO + LLVM PGO `x86-64-v3`, Zero Visual Loss, Zero Shader Recompile):**
