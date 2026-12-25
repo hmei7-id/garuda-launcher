@@ -2,6 +2,28 @@
 
 Semua perubahan penting Garuda Launcher dan engine garuda.exe dicatat di sini.
 
+## [0.1.0] - 2026-12-25
+
+- **Long-Session Crash Guard & Dynamic Descriptor Slot Expansion (`garuda.exe`, `garuda/v248-perf` @ `8bfc2006` + Launcher `v0.1.0`, Zero Visual Loss, Zero Shader Recompile):**
+  - **Animation/Pose Pool Defragmenter & Free-List Crash Guard (`anim_defrag_guard.rs`):**
+    - Fixes `0xC0000005` (`read 0xFFFFFFFFFFFFFFFF`) force-closes at `title+0x4DD64EC` (`freelist_unlink`, `0x4DD64B0`) triggered from the compacting animation/pose pool defragmenter (`0x4F87510` ← `0x47AE0A0`) during extended ~25–30+ minute gameplay and mission sessions.
+    - Installs two layered detours for Series 1.0.2.1: (1) a pre-flight sweep validator on `title+0x4F87510` that checks `0xF00D` block magic, `size >= 0x10`, allocated state of adjacent moved blocks, `[start, end)` bounds, and free-list pointers before compacting (cleanly skipping compaction on corruption while the title's allocator seamlessly uses its non-moving fallback heap), and (2) a safety guard on `title+0x4DD64B0` across all 5 callers (`alloc`, `free`, `defrag`) so corrupted/non-canonical links can never be dereferenced.
+  - **+50% Dynamic Single/Bundle Descriptor Headroom (`crates/larp-gpu/src/descriptor/host.rs`):**
+    - Expands `SINGLES` from `131,072` (`1 << 17`) to **`196,608`** (`3 << 16`) while keeping `LIST_SLOTS` (`393,216`) fixed (`STAGED = 196,608`), eliminating `dynamic descriptor slots: no free run` draw drops observed after ~25 minutes in long sessions with `0` shader recompile (`title_end` and baked shader limits remain identical).
+  - **Cumulative `v0.1.0` Milestone Engine Stack (from `v0.0.9`–`v0.0.12`):** Includes all verified performance, VRAM, stability, and localization upgrades — WDDM local VRAM reservation (`LARP_VRAM_RESERVE=auto`), 4 KiB texture array/volume packing, D3D12MA `MIN_HOLE` fragmentation guard, 384 MiB FG burst headroom, bounded XeSS FG present queue, texture streaming metadata pool expansion (`40k → 60k`) & underflow guards, 19 VODKA runtime optimizations, and the **3,447-entry** Indonesian subtitle add-on pack (`zz_garuda_tambahan.json`).
+  - **Verification:** `4/4` unit tests in `anim_defrag_guard` (including exact crash reproduction) + `32/32` unit tests in `descriptor::host`; live `usersave` verification confirmed both guards installed cleanly, `capacity=196608 staged=196608` active, `without_a_stored_shader=0` (`0` shader recompile), `0` crashes, `0` TDR 4101, `0` VRAM-full warnings, and clean 1920×1080 visual inspection (`route-155.png` / `route-175.png`).
+- **Zero-Recompile Upgrade from v0.0.3–v0.0.12:** `crates/larp-shader/` and `shader-replace/` remain 100% untouched (`0` shader recompile; existing `garuda_engine/cache/` is reused immediately).
+
+- **Guard Anti-FC Sesi Panjang & Ekspansi Dynamic Descriptor Slot (`garuda.exe`, `garuda/v248-perf` @ `8bfc2006` + Launcher `v0.1.0`, Nol Penurunan Visual, Nol Shader Recompile):**
+  - **Guard Anti-Crash Defragmenter Pool Animasi & Free-List (`anim_defrag_guard.rs`):**
+    - Memperbaiki force close `0xC0000005` (`read 0xFFFFFFFFFFFFFFFF`) di `title+0x4DD64EC` (`freelist_unlink`, `0x4DD64B0`) yang dipicu oleh defragmenter pool animasi/pose (`0x4F87510` ← `0x47AE0A0`) saat sesi bermain panjang (~25–30+ menit) dan transisi misi.
+    - Memasang dua lapisan detour untuk Series 1.0.2.1: (1) validator sweep di `title+0x4F87510` yang memeriksa magic `0xF00D`, ukuran `>= 0x10`, status allocated blok tetangga, batas `[start, end)`, dan pointer free-list sebelum kompaksi dijalankan (melewati tick secara aman bila ada blok rusak), serta (2) guard sabuk pengaman di `title+0x4DD64B0` untuk seluruh 5 pemanggil (`alloc`, `free`, `defrag`) agar pointer rusak/non-kanonikal tidak pernah didereferensi.
+  - **Ekspansi +50% Kapasitas Dynamic Descriptor Slot (`crates/larp-gpu/src/descriptor/host.rs`):**
+    - Memperbesar `SINGLES` dari `131.072` menjadi **`196.608`** sambil mempertahankan total `LIST_SLOTS` (`393.216`, `STAGED = 196.608`), menghilangkan peringatan `dynamic descriptor slots: no free run` dan drop draw di sesi bermain >25 menit tanpa mengubah batas shader (`0` shader recompile).
+  - **Rangkuman Milestone `v0.1.0` (mencakup `v0.0.9`–`v0.0.12`):** Memuat seluruh optimasi performa, VRAM, stabilitas, dan lokalisasi — reservasi VRAM lokal WDDM otomatis (`LARP_VRAM_RESERVE=auto`), packing 4 KiB texture array/volume, guard fragmentasi `MIN_HOLE`, cadangan headroom FG 384 MiB, antrean present XeSS FG terukur, ekspansi metadata pool tekstur (`40k → 60k`) & guard underflow, 19 optimasi runtime VODKA, serta paket subtitle Indonesia **3.447 entri** (`zz_garuda_tambahan.json`).
+  - **Verifikasi:** `4/4` unit test `anim_defrag_guard` + `32/32` unit test `descriptor::host`; uji live `usersave` memastikan kedua guard terpasang bersih, `capacity=196608 staged=196608` aktif, `without_a_stored_shader=0` (`0` recompile shader), `0` crash, `0` TDR 4101, `0` peringatan VRAM penuh, dan inspeksi visual 1920×1080 lulus 100%.
+- **Update dari v0.0.3–v0.0.12 Tanpa Recompile Ulang Shader:** `crates/larp-shader/` dan `shader-replace/` tidak disentuh 100% (`0` recompile shader; folder `garuda_engine/cache/` langsung dipakai ulang).
+
 ## [0.0.12] - 2026-12-25
 
 - **Long-Session VRAM Stability, Fragmentation Guard, 4 KiB Texture Array Packing & Frame Pacing Fixes (`garuda.exe`, `garuda/v248-perf` @ `d4c86085` + Launcher `v0.0.12`, Zero Visual Loss, Zero Shader Recompile):**
