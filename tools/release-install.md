@@ -2,13 +2,13 @@
 
 **Garuda-Launcher-{{version}}-win64.zip** contains the Windows launcher and engine, artwork, optional mods (including the combined Spotify + Apple Music + YouTube Music bundle), and the Indonesian subtitle pack.
 
-### Update from v0.0.3 – v0.0.10 to v{{version}} WITHOUT recompiling shaders
+### Update from v0.0.3 – v0.0.11 to v{{version}} WITHOUT recompiling shaders
 
 Your existing shader cache is **100% compatible** with v{{version}} (`crates/larp-shader/` and `shader-replace/` remain untouched so the shader translation identity is unchanged, and `garuda_engine/cache/` is never included in the ZIP).
 
 **Method A — Automatic Update (Recommended):**
 1. Close the game if it is running.
-2. Open your existing **Garuda-Launcher.exe** (`v0.0.3`–`v0.0.10`).
+2. Open your existing **Garuda-Launcher.exe** (`v0.0.3`–`v0.0.11`).
 3. Click **Home → Check for Updates** (or **Tools & Saves → Launcher Update → Update Now**). The updater downloads, verifies the RSA signature, preserves `garuda_engine/cache/` and upgrades `garuda.exe` and Indonesian subtitle pack to the latest build, then restarts into v{{version}}.
 4. Launch the game — **0 shaders need recompiling**.
 
@@ -26,15 +26,15 @@ Your existing shader cache is **100% compatible** with v{{version}} (`crates/lar
 
 ---
 
-## Instalasi dan Tutorial Update v0.0.3 – v0.0.10 ke v{{version}} TANPA Recompile Ulang Shader
+## Instalasi dan Tutorial Update v0.0.3 – v0.0.11 ke v{{version}} TANPA Recompile Ulang Shader
 
 **Garuda-Launcher-{{version}}-win64.zip** berisi launcher dan engine Windows, aset tampilan, mod opsional (termasuk gabungan Spotify + Apple Music + YouTube Music), dan paket subtitle Indonesia terbaru.
 
-Cache shader Anda dari **v0.0.3 hingga v0.0.10** **100% kompatibel** dengan v{{version}} karena translator shader (`crates/larp-shader/`) dan `shader-replace/` tidak disentuh (identitas cache shader tetap sama), serta folder `garuda_engine/cache/` **tidak pernah** ada di dalam ZIP.
+Cache shader Anda dari **v0.0.3 hingga v0.0.11** **100% kompatibel** dengan v{{version}} karena translator shader (`crates/larp-shader/`) dan `shader-replace/` tidak disentuh (identitas cache shader tetap sama), serta folder `garuda_engine/cache/` **tidak pernah** ada di dalam ZIP.
 
 **Cara A — Update Otomatis dari Launcher (Disarankan):**
 1. Tutup game jika sedang berjalan.
-2. Buka **Garuda-Launcher.exe** lama Anda (`v0.0.3`–`v0.0.10`).
+2. Buka **Garuda-Launcher.exe** lama Anda (`v0.0.3`–`v0.0.11`).
 3. Klik **Beranda → Cek Update** (atau **Backup & Alat → Update Launcher → Update Sekarang**). Updater akan mengunduh, memverifikasi tanda tangan digital, mempertahankan folder `garuda_engine/cache/` sekaligus memperbarui `garuda.exe` dan paket subtitle Indonesia ke versi terbaru, lalu membuka v{{version}}.
 4. Langsung mainkan — **tidak perlu recompile ulang shader**.
 
