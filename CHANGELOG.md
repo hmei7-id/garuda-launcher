@@ -2,6 +2,36 @@
 
 Semua perubahan penting Garuda Launcher dan engine garuda.exe dicatat di sini.
 
+## [0.1.1] - 2026-12-26
+
+- **Scoped D3D12 Buffer Barriers, 96 MiB Scratch Pool & Live-Gameplay PGO (`garuda.exe`, `garuda/v248-perf` @ `f2f97bbb` + Launcher `v0.1.1`, Zero Visual Loss, Zero Shader Recompile):**
+  - **Scoped D3D12 Buffer Barriers (`LARP_SCOPED_BUFFER_BARRIERS`, default ON; `barriers.rs` / `shadow.rs` / `host.rs`):**
+    - Hardware D3D12 GPU pass profiling (`LARP_GPU_TIMING=1`) revealed `title barriers` was the #1 single GPU command sink (`3.19 ms/frame` across `895.5` calls emitting `1,552.3` `D3D12_GLOBAL_BARRIER`s per frame), stalling Ampere SMs at `95 W` / `26%` memory controller.
+    - Adds a non-allocating `shadow::sole_host_buffer()` resolver and translates uniquely-backed title buffer barriers into scoped `D3D12_BUFFER_BARRIER`s on their exact host `ID3D12Resource` (with per-resource deduplication, indirect-clamp widening, compute sanitization, and conservative fallback to `Global` on any alias/split/pieces range). Kill-switch: `LARP_SCOPED_BUFFER_BARRIERS=0`.
+  - **Eliminated Per-Frame D3D12 Scratch Allocation Thrashing (`host.rs`, `LARP_SCRATCH_SPARE_MB`):**
+    - Hardware diagnostics showed `58.83` D3D12 `CreateCommittedResource` calls (`48.20 MB`) per frame on 8 GB GPUs due to `SPARE_MOST_TIGHT = 32 MiB`. Raises the tight-budget scratch spare pool to **`96 MiB`** (and default to `128 MiB`, still trimmed automatically under VRAM pressure via `trim_idle_bind_buffers`).
+  - **Live-Gameplay LLVM PGO + AVX2 Native Allocator (`alderlake` + `x86-64-v3`):**
+    - Both bundled engine builds (`garuda-adl.exe` and `garuda-generic.exe`) are compiled with LLVM IR PGO recorded from **79.8 billion** pure in-world gameplay block counts plus `/O2 /arch:AVX2` native C/C++ builds (`mimalloc`, `blake3`, `zlib`).
+  - **Verified Live `usersave` A/B Results (RTX 3060 8 GB + i7-12700F, Series S, `1280×720 → 1920×1080` DLSS Quality Preset E, Full Textures, all mods active, `0` crashes, `0` TDR 4101, `0` VRAM warnings):**
+    - **With XeSS FG 2×:** Base rendered FPS **`26.25 → 27.34 FPS` (`+1.09 FPS` / `+4.2%`, min block `23.3 → 26.7`, peak `28.1`)**, displayed FPS **`52.96 → 54.67 FPS` (`+1.71 FPS`)**, `P50/P95/P99` **`37.7/39.9/41.0 → 36.5/38.4/39.3 ms`**, `prep_ms` **`3.55 → 3.09 ms`**, `thin_max` **`28.2 → 10.1 ms`**, DXGI `card_peak` **`5,832 → 5,786 MB`** (`1,133 MB` headroom).
+    - **Native Base FPS (FG OFF, zero visual reduction):** **`30.34 FPS` avg** (`min 29.5`, `max 31.1`), `P50/P95/P99` **`32.9 / 36.3 / 38.3 ms`**, `max 42.9 ms`, **`1% low 25.11 FPS`**, **`0` frames `> 50 ms` / `> 250 ms`**, DXGI `card_peak 5,520 MB` (`1,306 MB` headroom).
+  - **Verification:** `50/50` unit tests in `larp-gpu::barriers` (including 3 new scoped buffer barrier tests); clean 1920×1080 visual inspection (`route-155.png` / `route-175.png`, `0` artifacts, `without_a_stored_shader=0`).
+- **Zero-Recompile Upgrade from v0.0.3–v0.1.0:** `crates/larp-shader/` and `shader-replace/` remain 100% untouched (`0` shader recompile; existing `garuda_engine/cache/` is reused immediately).
+
+- **Scoped D3D12 Buffer Barriers, Pool Scratch 96 MiB & Build PGO Gameplay (`garuda.exe`, `garuda/v248-perf` @ `f2f97bbb` + Launcher `v0.1.1`, Nol Penurunan Visual, Nol Shader Recompile):**
+  - **Scoped D3D12 Buffer Barriers (`LARP_SCOPED_BUFFER_BARRIERS`, default ON; `barriers.rs` / `shadow.rs` / `host.rs`):**
+    - Profiling timestamp GPU hardware (`LARP_GPU_TIMING=1`) mengungkap `title barriers` adalah beban tunggal #1 di RTX 3060 (`3,19 ms/frame` dari `895,5` panggilan yang mengeluarkan `1.552,3` `D3D12_GLOBAL_BARRIER` per frame).
+    - Menambahkan lookup non-alokasi `shadow::sole_host_buffer()` untuk menerjemahkan buffer barrier unik ke `D3D12_BUFFER_BARRIER` langsung pada host `ID3D12Resource`-nya (lengkap dengan `dedup_buffers`, `widen` indirect-clamp, sanitasi compute, dan fallback aman ke `Global` bila ada alias/split/pieces). Kill-switch: `LARP_SCOPED_BUFFER_BARRIERS=0`.
+  - **Eliminasi Thrashing `59` Alokasi Scratch D3D12/Frame (`host.rs`, `LARP_SCRATCH_SPARE_MB`):**
+    - Menaikkan `SPARE_MOST_TIGHT` dari `32 → 96 MiB` (default `128 MiB`, tetap ter-trim otomatis saat tekanan VRAM) sehingga menghentikan `58,83` panggilan kernel `CreateCommittedResource` (`48,20 MB`) setiap frame di GPU 8 GB.
+  - **Build Native LLVM PGO Gameplay + Allocator AVX2 (`alderlake` + `x86-64-v3`):**
+    - Kedua varian engine (`garuda-adl.exe` & `garuda-generic.exe`) dikompilasi dengan LLVM IR PGO dari **79,8 miliar** block count gameplay murni plus `/O2 /arch:AVX2` untuk `mimalloc`/`blake3`/`zlib`.
+  - **Hasil Uji A/B Live `usersave` (RTX 3060 8 GB + i7-12700F, Series S, `1280×720 → 1920×1080` DLSS Quality Preset E, Tekstur Full, semua mod aktif, `0` crash, `0` TDR 4101, `0` peringatan VRAM penuh):**
+    - **Dengan XeSS FG 2×:** Base rendered FPS **`26,25 → 27,34 FPS` (`+1,09 FPS` / `+4,2%`, blok min `23,3 → 26,7`, puncak `28,1`)**, Displayed FPS **`52,96 → 54,67 FPS` (`+1,71 FPS`)**, `P50/P95/P99` **`37,7/39,9/41,0 → 36,5/38,4/39,3 ms`**, `prep_ms` **`3,55 → 3,09 ms`**, `thin_max` **`28,2 → 10,1 ms`**, DXGI `card_peak` **`5.832 → 5.786 MB`** (headroom `1.133 MB`).
+    - **Native Base FPS (FG OFF, 0% turun visual):** **`30,34 FPS` rata-rata** (`min 29,5`, `max 31,1`), `P50/P95/P99` **`32,9 / 36,3 / 38,3 ms`**, `max 42,9 ms`, **`1% low 25,11 FPS`**, **`0` frame `> 50 ms` / `> 250 ms`**, DXGI `card_peak 5.520 MB` (headroom `1.306 MB`).
+  - **Verifikasi:** `50/50` unit test `larp-gpu::barriers` lulus; inspeksi screenshot 1920×1080 (`route-155.png` / `route-175.png`) bersih total (`0` artefak, `without_a_stored_shader=0`).
+- **Update dari v0.0.3–v0.1.0 Tanpa Recompile Ulang Shader:** `crates/larp-shader/` dan `shader-replace/` tidak disentuh 100% (`0` recompile shader; folder `garuda_engine/cache/` langsung dipakai ulang).
+
 ## [0.1.0] - 2026-12-25
 
 - **Long-Session Crash Guard & Dynamic Descriptor Slot Expansion (`garuda.exe`, `garuda/v248-perf` @ `8bfc2006` + Launcher `v0.1.0`, Zero Visual Loss, Zero Shader Recompile):**
