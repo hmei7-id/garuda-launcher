@@ -2,6 +2,52 @@
 
 Semua perubahan penting Garuda Launcher dan engine garuda.exe dicatat di sini.
 
+## [0.1.3] - 2026-12-26
+
+- **Long-Session Crash Guards, 8-Slot Audio Command Ring, 3 ms Mip Residency Budget, Calm 45 s Mip TTL, 60 FPS Loading Cap, Reflex `bUseMinQueueTime` & `D16_S8` Headlight Shadow Bias (`garuda.exe` @ `db9e3de5` + Launcher `v0.1.3`, Zero Visual Loss, Zero Shader Recompile):**
+  - **Long-Session Anti-Crash & Anti-Freeze Guard Suite (`vehfree.rs`, `vehlock.rs`, `jobpool.rs`, `poolfull.rs`, `buffer_deadline.rs`, `phone_exposure.rs`):**
+    - **Vehicle GPU Buffer Free-List Guard & Lock (`LARP_VEH_FREELIST_GUARD`, `LARP_VEH_LOCK`, `LARP_VEH_REALLOC_FREE`):** Detours all 3 allocator/free paths of `standard_vehicle_2lyr_compute`, serializes them with a lightweight `SRWLOCK`, and caps list traversal to prevent permanent infinite-loop / 30 s watchdog freezes during extended driving.
+    - **4× Task-Graph Batch Context Pool (`LARP_JOBPOOL_SCALE=4`):** Expands the frame task-graph parallel-for batch pool from `3 → 12` slots (`0.4 MiB`) at boot so heavy long sessions never hit the `int3` (`0x80000003` at `title+0x8F67E7`) exhaustion trap.
+    - **Empty Element Pool Guard (`poolfull.rs`):** Converts the `int3` trap at `title+0xC32642` on full/unbacked element pools into a safe null return handled cleanly by all callers.
+    - **High-FPS Save Deadline Fix (`buffer_deadline.rs`):** Measures title save/buffer deadlines in unpaused milliseconds instead of 30 FPS frame ticks, eliminating false *"Couldn't save"* pop-ups at high frame rates / Frame Generation.
+    - **In-Game Phone Exposure Continuity (`LARP_PHONE_EXPOSURE`):** Keeps exposure adaptation running smoothly when opening and closing the in-game phone without sudden dark/bright flashes.
+  - **8-Slot Per-Frame Audio Command Ring (`audio_cmd_ring.rs`, `LARP_AUDIO_RING_8`, default ON):**
+    - Expands the title's 2-slot audio command ring to **8 slots** (byte-verified against 14 signatures with automatic safe fallback to 2 slots) so gameplay frames stop stalling behind the mixer. In live 65 s gameplay verification, eliminated **91 two-slot stalls** (`two_slot_would_wait=91`, `peak_inflight=4`, `0` waits `> 100 µs`, max wait `4 µs`).
+  - **3 ms Mip Residency Frame Budget, 45 s Calm Mip TTL & 60 FPS Loading Screen Cap (`mips.rs`, `frame.rs`):**
+    - Caps per-frame render-thread mip residency work at `3 ms` (`LARP_MIPS_FRAME_BUDGET_US=3000`, guaranteeing ≥1 job per frame while deferring bursts to `render_frame + 1`) so fast-driving texture bursts no longer spike a single frame.
+    - Gently evicts unused kept mips idle for `> 45 s` during calm VRAM periods at `≤ 8 MiB/s` (`LARP_KEPT_MIP_TTL_S=45`), reducing steady kept-mip footprint (`287 → 224 MB`) with zero stutter.
+    - Caps startup/loading screens at `60 FPS` without busy-wait (`LARP_LOADING_FPS=60`) to lower GPU heat and noise during loading with zero gameplay impact.
+  - **Reflex `bUseMinQueueTime` & `D16_S8` Headlight Shadow Depth Bias (`reflex.rs`, `pipeline/host.rs`):**
+    - Enables `bUseMinQueueTime=1` (`LARP_REFLEX_MIN_QUEUE`, default ON, with automatic driver-rejection fallback) for stronger crowded-scene GPU utilization (`99%`) and `-68%` lower non-FG present spikes (`9.1 → 2.9 ms`).
+    - Scales `D16_S8` (`118`) depth bias `×256` (`LARP_D16_BIAS`, default ON) when hosted as `D24_UNORM_S8_UINT`, eliminating concentric headlight shadow ripples with **`0` shader recompile**.
+  - **Verified Live `usersave` Results (RTX 3060 8 GB + i7-12700F, Series S, `1120×624 → 1920×1080` DLSS Balanced, all mods active, `0` crashes, `0` TDR 4101, `0` VRAM warnings):**
+    - **Matched Dense City + XeSS FG 2× (`6,259` vs `6,261` draws):** Base rendered FPS **`28.03 → 28.71 FPS` (`+0.68 FPS`)**, displayed **`56.18 → 57.31 FPS` (`+1.13 FPS`)**, **`1% low` `24.73 → 25.17 FPS`**, **`P50/P95/P99` `35.7/38.1/39.5 → 34.9/36.8/37.5 ms`**, **`thin_p95` `7.5 → 6.5 ms`**, **`xess_over50 = 0`**, DXGI `card_peak 5,713 MB` (`kept_mb_med 224 MB`, `1,279 MB` headroom).
+    - **Heavy Driving (FG OFF, pure base FPS):** **`29.57 FPS` avg (`min 28.0`, GPU `99%`)**, **`present_max 2.9 ms` (`-68%`)**, `0` frames `> 100 ms` / `> 250 ms`, DXGI `card_peak 5,486 MB` (`1,566 MB` headroom).
+  - **Verification:** `105/105` `larp-game` + `76/76` `larp-gpu` unit tests passed; all hooks verified live; `1920×1080` visual inspection passed with `0` artifacts and `without_a_stored_shader=0`.
+- **Zero-Recompile Upgrade from v0.0.3–v0.1.2:** `crates/larp-shader/` and `shader-replace/` remain 100% untouched (`0` shader recompile; existing `garuda_engine/cache/` is reused immediately).
+
+- **Guard Anti-Crash Sesi Panjang, Audio Command Ring 8-Slot, Budget Residensi Mip `3 ms`, TTL Mip Tenang `45 dtk`, Cap Loading `60 FPS`, Reflex `bUseMinQueueTime` & `D16_S8` Depth-Bias (`garuda.exe` @ `db9e3de5` + Launcher `v0.1.3`, Nol Penurunan Visual, Nol Shader Recompile):**
+  - **Paket Proteksi Anti-Crash & Anti-Freeze Sesi Panjang (`vehfree.rs`, `vehlock.rs`, `jobpool.rs`, `poolfull.rs`, `buffer_deadline.rs`, `phone_exposure.rs`):**
+    - **Guard Free-List & Lock Pool Kendaraan (`LARP_VEH_FREELIST_GUARD`, `LARP_VEH_LOCK`, `LARP_VEH_REALLOC_FREE`):** Mendetour seluruh 3 fungsi alloc/free `standard_vehicle_2lyr_compute` dengan `SRWLOCK` ringan dan batas traversal untuk mencegah freeze permanen / crash watchdog 30 detik saat berkendara lama.
+    - **Ekspansi 4× Pool Konteks Task Graph (`LARP_JOBPOOL_SCALE=4`):** Memperbesar pool parallel-for dari `3 → 12` slot (`0,4 MiB`) saat boot agar sesi ramai/panjang tidak pernah terkena trap `int3` (`title+0x8F67E7`).
+    - **Guard Empty Element Pool (`poolfull.rs`):** Mengubah trap `int3` (`title+0xC32642`) saat pool penuh menjadi return kosong aman.
+    - **Fix Pop-Up *"Couldn't Save"* di FPS Tinggi (`buffer_deadline.rs`):** Menghitung batas waktu save/buffer dalam *unpaused milliseconds* alih-alih jumlah frame 30 FPS.
+    - **Kontinuitas Eksposur HP Dalam Game (`LARP_PHONE_EXPOSURE`):** Adaptasi pencahayaan tetap halus tanpa kedip gelap/terang saat membuka/menutup HP.
+  - **Audio Command Ring 8-Slot (`audio_cmd_ring.rs`, `LARP_AUDIO_RING_8`, aktif default):**
+    - Memperluas ring perintah audio per-frame dari 2 slot → **8 slot** (terverifikasi 14 tanda tangan byte, fallback otomatis aman ke 2 slot). Pada uji live 65 detik langsung mencegah **91 stall** (`two_slot_would_wait=91`, `peak_inflight=4`, `0` tunggu `> 100 µs`, max wait `4 µs`).
+  - **Budget Residensi Mip `3 ms`/Frame, TTL Mip `45 dtk` & Cap Loading `60 FPS` (`mips.rs`, `frame.rs`):**
+    - Membatasi residensi mip render thread maksimal `3 ms`/frame (`LARP_MIPS_FRAME_BUDGET_US=3000`, minimal 1 job tetap maju) agar burst tekstur saat menyetir kencang tidak menjadi spike frametime.
+    - Melepas mip nganggur `> 45 dtk` saat VRAM tenang maks `8 MiB/s` (`LARP_KEPT_MIP_TTL_S=45`), menurunkan `kept_mb_med` `287 → 224 MB` tanpa stutter.
+    - Membatasi layar loading/startup di `60 FPS` tanpa busy-wait (`LARP_LOADING_FPS=60`) agar GPU lebih adem dan senyap saat loading tanpa menyentuh gameplay.
+  - **Reflex `bUseMinQueueTime` & Perbaikan Bayangan Lampu Depan `D16_S8` (`reflex.rs`, `pipeline/host.rs`):**
+    - Mengaktifkan `bUseMinQueueTime=1` (`LARP_REFLEX_MIN_QUEUE`, aktif default + fallback otomatis driver) untuk utilitas GPU `99%` di keramaian dan menekan `present_max` tanpa FG `-68%` (`9,1 → 2,9 ms`).
+    - Menskalakan `DepthBias × 256` pada `D16_S8` (`LARP_D16_BIAS`, aktif default) untuk menghilangkan artefak cincin bayangan lampu depan mobil dengan **`0` shader recompile**.
+  - **Hasil Uji Live `usersave` (RTX 3060 8 GB + i7-12700F, Series S, `1120×624 → 1920×1080` DLSS Balanced, semua mod aktif, `0` crash, `0` TDR 4101, `0` peringatan VRAM penuh):**
+    - **Kota Ramai Setara + XeSS FG 2× (`6.259` vs `6.261` draws):** Base rendered FPS **`28,03 → 28,71 FPS` (`+0,68 FPS`)**, Displayed **`56,18 → 57,31 FPS` (`+1,13 FPS`)**, **`1% low` `24,73 → 25,17 FPS`**, **`P50/P95/P99` `35,7/38,1/39,5 → 34,9/36,8/37,5 ms`**, **`thin_p95` `7,5 → 6,5 ms`**, **`xess_over50 = 0`**, DXGI `card_peak 5.713 MB` (`kept_mb_med 224 MB`, headroom `1.279 MB`).
+    - **Berkendara Berat (FG OFF, murni base FPS):** **`29,57 FPS` rata-rata (`min 28,0`, GPU `99%`)**, **`present_max 2,9 ms` (`-68%`)**, `0` frame `> 100 ms` / `> 250 ms`, DXGI `card_peak 5.486 MB` (headroom `1.566 MB`).
+  - **Verifikasi:** `105/105` unit test `larp-game` + `76/76` `larp-gpu` lolos; seluruh hook terverifikasi live; inspeksi screenshot `1920×1080` bersih total (`0` artefak, `without_a_stored_shader=0`).
+- **Update dari v0.0.3–v0.1.2 Tanpa Recompile Ulang Shader:** `crates/larp-shader/` dan `shader-replace/` tidak disentuh 100% (`0` recompile shader; folder `garuda_engine/cache/` langsung dipakai ulang).
+
 ## [0.1.2] - 2026-12-26
 
 - **8 GB VRAM Residency Pin, Hybrid CPU Streaming Unpin, In-RAM BCPack/Inflate Cache, Hot-Path Optimizations & Launcher Fixes (`garuda.exe` @ `7cdd396e` + Launcher `v0.1.2`, Zero Visual Loss, Zero Shader Recompile):**
