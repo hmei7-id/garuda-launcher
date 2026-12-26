@@ -1080,8 +1080,13 @@ namespace GarudaLauncher
                 if ((cfg.DlssRr || proRr) && RrRuntimeInstalled())
                 {
                     e["LARP_RR"] = "1";
-                    if (!string.IsNullOrEmpty(cfg.DlssPreset) && cfg.DlssPreset != "auto" && cfg.DlssPreset != "default")
-                        e["LARP_RR_PRESET"] = cfg.DlssPreset.ToLowerInvariant();
+                    // DLSS Super Resolution CNN presets (A..E) should not override Ray Reconstruction's
+                    // Transformer/RR2 Preset F (required by nvngx_dlssd.dll & dlssg_sm86 SM86 INT8 RR2).
+                    string p = (cfg.DlssPreset ?? "").Trim().ToLowerInvariant();
+                    if (p == "f" || p == "j" || p == "k" || p == "l" || p == "m")
+                        e["LARP_RR_PRESET"] = p;
+                    else
+                        e["LARP_RR_PRESET"] = "f";
                 }
             }
             if (isLarpExt && !string.IsNullOrEmpty(larpBinDir) && Directory.Exists(Path.Combine(larpBinDir, "fsr")))
@@ -1299,7 +1304,9 @@ namespace GarudaLauncher
             // Advanced: the launcher's extra overrides, AMER keys only (GARUDA_* keys mean nothing to larp.exe).
             foreach (var kv in CoreServices.ParseExtraOverrides(cfg.ExtraOverrides))   // same ';' / ',' rules as the Advanced tab
             {
-                if (kv.Key.StartsWith("LARP_", StringComparison.OrdinalIgnoreCase) || kv.Key.StartsWith("MIMALLOC_", StringComparison.OrdinalIgnoreCase))
+                if (kv.Key.StartsWith("LARP_", StringComparison.OrdinalIgnoreCase)
+                    || kv.Key.StartsWith("VODKA_", StringComparison.OrdinalIgnoreCase)
+                    || kv.Key.StartsWith("MIMALLOC_", StringComparison.OrdinalIgnoreCase))
                     e[kv.Key] = kv.Value;
             }
             if (!preload)

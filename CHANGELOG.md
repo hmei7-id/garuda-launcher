@@ -2,6 +2,42 @@
 
 Semua perubahan penting Garuda Launcher dan engine garuda.exe dicatat di sini.
 
+## [0.1.2] - 2026-12-26
+
+- **8 GB VRAM Residency Pin, Hybrid CPU Streaming Unpin, In-RAM BCPack/Inflate Cache, Hot-Path Optimizations & Launcher Fixes (`garuda.exe` @ `7cdd396e` + Launcher `v0.1.2`, Zero Visual Loss, Zero Shader Recompile):**
+  - **Title Graphics Heap `HIGH` VRAM Residency Pin (`residency.rs` / `host.rs`, `LARP_RESIDENCY_TITLE_HEAP`, default ON):**
+    - Pins the title's ~174 MB graphics heap at `D3D12_RESIDENCY_PRIORITY_HIGH` via `ID3D12Device1::SetResidencyPriority` so Windows WDDM keeps the core graphics heap resident in local VRAM during long sessions on 8 GB GPUs.
+  - **Hybrid 4-E-Core DirectStorage Reader Unpinning (`dstorage.rs`, `LARP_DSTORAGE_ECORES`):**
+    - Raises the dedicated E-core confinement threshold (`DEDICATED_ECORES = 8`) so DirectStorage streaming workers on 4-E-core hybrid Intel CPUs (such as i7-12700F 8P+4E and i5-13400F 6P+4E) can schedule freely across all cores instead of stalling behind list translators during high-speed driving.
+  - **In-RAM BCPack Hot Cache, Expanded Inflate Working Set & Pager Warm Cap (`dstorage/store.rs`, `inflate_cache.rs`, `pager.rs`):**
+    - Adds a 16-shard Clock in-RAM BCPack hot cache (`LARP_BCPACK_RAM_CACHE_MB`), expands `LARP_INFLATE_CACHE_MB` up to `12288 MiB` with scaled entry capacity (`4096..=32768`), and honors higher `LARP_ARENA_KEEP` values (up to `8 GiB`) whenever system commit headroom is `>= 6 GiB` — all automatically reclaimed on `low_ram()`.
+  - **Zero-Alloc Descriptor Copy, Particle Dispatch Safety Cap & Runtime Hot-Path Overhaul (`descriptor.rs`, `indirect.rs`, `draw.rs`, `queue`, `shadow`, `mips`, `poolheap`, `xmem`, `manifest.rs`):**
+    - Eliminates per-call `Vec` allocations in `descriptor::copy`, caps direct and indirect dispatches of `ptfx_CS_PreRenderViewportSprite` (`186de5778eb555c8`) to prevent explosion/smoke TDR `4101` resets, adds RT mixed BLAS-before-TLAS batch splitting, shards pending pipeline blob lookups, reduces lock/scan overhead across command queues, shadows, mips, and alias pools, and registers all new runtime knobs in `manifest::RUNTIME_ONLY` so warm pipeline manifests stay intact.
+  - **Launcher `v0.1.2` (`AmerBackend.cs`):**
+    - Keeps DLSS Ray Reconstruction on Transformer/RR2 Preset `F` (`LARP_RR_PRESET=f`) independently of DLSS Super Resolution CNN presets (`A`–`E`), preventing Preset `E` from overriding RR2.
+  - **Verified Live `usersave` Results (RTX 3060 8 GB + i7-12700F, Series S, `1120×624 → 1920×1080` DLSS Balanced, all mods active, `0` crashes, `0` TDR 4101, `0` VRAM warnings):**
+    - **Dense City + XeSS FG 2×:** Base rendered FPS **`29.91` avg (`30.0–30.2` steady)**, displayed **`59.83 FPS`**, **`1% low` improved `25.23 → 25.58 FPS`**, `P50/P95/P99` `33.4 / 35.1 / 36.5 ms`, **`thin_max` slashed `-44%` (`27.0 → 15.2 ms`; `11.0 ms` with `0` frames `> 50 ms` on confirmation run)**, **`present_max` down `-32%` (`41.2 → 28.0 ms`)**, DXGI `card_peak` down **`-176 MB` (`5,834 → 5,658 MB`, `1,249 MB` headroom)**, warm world entry **`119.2 s`**.
+    - **Heavy Driving (FG OFF, pure base FPS):** **`31.98 FPS` avg** (up to `36.9 FPS`), `P50 31.6 ms`, `0` frames `> 100 ms` / `> 250 ms`, DXGI `card_peak 5,507 MB` (`1,505 MB` headroom).
+  - **Verification:** `77/77` `larp-gpu` + `97/97` `larp-hle::modules::dstorage` unit tests passed; `TitleHeap` `HIGH` residency & 4-E-core unpinning verified live; `1920×1080` visual inspection passed with `0` artifacts and `without_a_stored_shader=0`.
+- **Zero-Recompile Upgrade from v0.0.3–v0.1.1:** `crates/larp-shader/` and `shader-replace/` remain 100% untouched (`0` shader recompile; existing `garuda_engine/cache/` is reused immediately).
+
+- **Pin Residensi VRAM 8 GB, Unpinning CPU Hybrid 4 E-Core, Cache RAM BCPack/Inflate, Optimasi Hot-Path & Perbaikan Launcher (`garuda.exe` @ `7cdd396e` + Launcher `v0.1.2`, Nol Penurunan Visual, Nol Shader Recompile):**
+  - **Pin Residensi `HIGH` Heap Grafis Game (`residency.rs` / `host.rs`, `LARP_RESIDENCY_TITLE_HEAP`, aktif default):**
+    - Mem-pin heap grafis game (~174 MB) di prioritas `D3D12_RESIDENCY_PRIORITY_HIGH` via `SetResidencyPriority` agar Windows WDDM tidak meng-evict heap inti dari VRAM lokal saat sesi bermain panjang pada GPU 8 GB.
+  - **Unpinning Worker DirectStorage untuk CPU Hybrid 4 E-Core (`dstorage.rs`, `LARP_DSTORAGE_ECORES`):**
+    - Menaikkan ambang kunci E-core (`DEDICATED_ECORES = 8`) agar worker streaming DirectStorage pada CPU hybrid 4 E-core (seperti i7-12700F 8P+4E & i5-13400F 6P+4E) dapat berjalan bebas di seluruh core tanpa tertahan translator command list saat berkendara cepat.
+  - **Cache RAM BCPack 16-Shard, Perluasan Inflate Working Set & Warm Cap Pager (`dstorage/store.rs`, `inflate_cache.rs`, `pager.rs`):**
+    - Menambahkan cache RAM BCPack 16-shard Clock (`LARP_BCPACK_RAM_CACHE_MB`), memperluas batas `LARP_INFLATE_CACHE_MB` hingga `12288 MiB` (`4096..=32768` entri), dan menghormati batas `LARP_ARENA_KEEP` hingga `8 GiB` saat sisa commit RAM sehat (`>= 6 GiB`) — seluruhnya dilepas otomatis saat `low_ram()`.
+  - **Zero-Alloc Descriptor Copy, Batas Aman Dispatch Partikel & Optimasi Hot-Path Runtime (`descriptor.rs`, `indirect.rs`, `draw.rs`, `queue`, `shadow`, `mips`, `poolheap`, `xmem`, `manifest.rs`):**
+    - Menghapus alokasi `Vec` per pemanggilan di `descriptor::copy`, membatasi dispatch langsung maupun tidak langsung `ptfx_CS_PreRenderViewportSprite` (`186de5778eb555c8`) untuk mencegah crash TDR `4101` saat ledakan/asap tebal, memisahkan batch RT campuran BLAS-sebelum-TLAS, sharding lookup blob pipeline, memangkas overhead lock/scan di antrean GPU/shadow/mips/poolheap, serta mendaftarkan seluruh switch runtime baru di `manifest::RUNTIME_ONLY` agar manifest pipeline hangat tetap utuh.
+  - **Launcher `v0.1.2` (`AmerBackend.cs`):**
+    - Memisahkan `LARP_RR_PRESET=f` untuk DLSS Ray Reconstruction agar preset CNN Super Resolution (`A`–`E`) tidak menimpa Preset `F` milik RR2.
+  - **Hasil Uji Live `usersave` (RTX 3060 8 GB + i7-12700F, Series S, `1120×624 → 1920×1080` DLSS Balanced, semua mod aktif, `0` crash, `0` TDR 4101, `0` peringatan VRAM penuh):**
+    - **Kota Ramai + XeSS FG 2×:** Base rendered FPS **`29,91` rata-rata (`30,0–30,2` steady)**, Displayed **`59,83 FPS`**, **`1% low` naik `25,23 → 25,58 FPS`**, `P50/P95/P99` `33,4 / 35,1 / 36,5 ms`, **`thin_max` turun `-44%` (`27,0 → 15,2 ms`; `11,0 ms` dengan `0` frame `> 50 ms` pada run konfirmasi)**, **`present_max` turun `-32%` (`41,2 → 28,0 ms`)**, DXGI `card_peak` turun **`-176 MB` (`5.834 → 5.658 MB`, headroom `1.249 MB`)**, loading warm **`119,2 detik`**.
+    - **Berkendara Berat (FG OFF, murni base FPS):** **`31,98 FPS` rata-rata** (hingga `36,9 FPS`), `P50 31,6 ms`, `0` frame `> 100 ms` / `> 250 ms`, DXGI `card_peak 5.507 MB` (headroom `1.505 MB`).
+  - **Verifikasi:** `77/77` unit test `larp-gpu` + `97/97` `larp-hle::modules::dstorage` lolos; residensi `TitleHeap` `HIGH` & unpinning 4 E-core terverifikasi live; inspeksi screenshot `1920×1080` bersih total (`0` artefak, `without_a_stored_shader=0`).
+- **Update dari v0.0.3–v0.1.1 Tanpa Recompile Ulang Shader:** `crates/larp-shader/` dan `shader-replace/` tidak disentuh 100% (`0` recompile shader; folder `garuda_engine/cache/` langsung dipakai ulang).
+
 ## [0.1.1] - 2026-12-26
 
 - **Scoped D3D12 Buffer Barriers, 96 MiB Scratch Pool & Live-Gameplay PGO (`garuda.exe`, `garuda/v248-perf` @ `f2f97bbb` + Launcher `v0.1.1`, Zero Visual Loss, Zero Shader Recompile):**
